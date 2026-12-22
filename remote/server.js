@@ -437,27 +437,55 @@ function onScreencastFrame(tab, event) {
   }
 }
 
+function delay(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+async function bringTabToFront(tab) {
+  try {
+    await tab.page.bringToFront();
+    return true;
+  } catch (e) {
+    log('bringToFront:', tab.id, e.message);
+    return false;
+  }
+}
+
 async function startScreencast(tab) {
   const client = tab.client;
   if (client.closed || tab.screencastOn) { return; }
   let cdp;
   try { cdp = await ensureCDP(tab); } catch (e) { log('CDP:', e.message); return; }
-  if (client.closed || tab.screencastOn || client.activeTabId !== tab.id) { return; }
+  if (client.closed || tab.screencastOn || client.activeTabId !== tab.id || tab.closed) { return; }
   tab.screencastOn = true;
   tab.lastFrameSentAt = 0;
-  try {
-    await cdp.send('Page.startScreencast', {
-      format: 'jpeg',
-      quality: JPEG_QUALITY,
-      maxWidth: client.width,
-      maxHeight: client.height,
-      everyNthFrame: 1
-    });
-    log('screencast ON', tab.id, client.width + 'x' + client.height);
-  } catch (e) {
-    tab.screencastOn = false;
-    log('startScreencast:', e.message);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (client.closed || tab.closed || client.activeTabId !== tab.id) {
+      tab.screencastOn = false;
+      return;
+    }
+    // En Chrome headless (sobre todo en Linux) una pestaña recien creada o
+    // tras cerrar otras puede tardar unos ms en ser la pagina activa.
+    await bringTabToFront(tab);
+    try {
+      await cdp.send('Page.startScreencast', {
+        format: 'jpeg',
+        quality: JPEG_QUALITY,
+        maxWidth: client.width,
+        maxHeight: client.height,
+        everyNthFrame: 1
+      });
+      log('screencast ON', tab.id, client.width + 'x' + client.height);
+      return;
+    } catch (e) {
+      if (attempt >= 5) {
+        log('startScreencast:', e.message);
+      } else {
+        await delay(100 + attempt * 100);
+      }
+    }
   }
+  tab.screencastOn = false;
 }
 
 async function stopScreencast(tab) {
