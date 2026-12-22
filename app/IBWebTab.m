@@ -3,6 +3,11 @@
 #import "IBSettings.h"
 #import "IBURLNormalizer.h"
 #import "IBTheme.h"
+#import "IBRemoteSession.h"
+#import "IBRemoteView.h"
+#import <math.h>
+
+static NSInteger IBRemoteRequestSeq = 0;
 
 @interface IBWeakScriptMessageHandler : NSObject <WKScriptMessageHandler>
 @property (nonatomic, weak) id<WKScriptMessageHandler> target;
@@ -22,9 +27,14 @@
 }
 @end
 
-@interface IBWebTab () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
+@interface IBWebTab () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, IBRemoteViewDelegate>
 
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong, readwrite) IBRemoteView *remoteView;
+@property (nonatomic, assign, readwrite, getter=isUsingRemote) BOOL usingRemote;
+@property (nonatomic, assign) BOOL remoteCanGoBack;
+@property (nonatomic, assign) BOOL remoteCanGoForward;
+@property (nonatomic, strong) NSMutableDictionary *remoteReaderCompletions;
 @property (nonatomic, strong) NSURL *currentURL;
 @property (nonatomic, strong) NSURL *requestedURL;
 @property (nonatomic, assign) BOOL isStartPage;
@@ -35,6 +45,11 @@
 @end
 
 @implementation IBWebTab
+
+- (UIView *)contentView {
+    if (self.usingRemote && self.remoteView) { return self.remoteView; }
+    return self.webView;
+}
 
 + (WKProcessPool *)sharedProcessPool {
     static WKProcessPool *pool = nil;
@@ -58,6 +73,14 @@
 }
 
 - (void)dealloc {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] closeTab:self.remoteTabId];
+        self.remoteTabId = nil;
+    }
+    _remoteView.delegate = nil;
+    [_remoteView hideInput];
+    [_remoteView removeFromSuperview];
     if (_observing && _webView) {
         [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
         [_webView removeObserver:self forKeyPath:@"title"];
@@ -177,6 +200,15 @@
         return;
     }
 
+    IBSettings *remoteSettings = [IBSettings sharedSettings];
+    if (remoteSettings.remoteEnabled) {
+        [self loadRemoteURL:url];
+        return;
+    }
+    if (self.remoteView || self.remoteTabId.length || self.remoteOpening) {
+        [self teardownRemoteState];
+    }
+
     [self createWebViewIfNeeded];
     self.isStartPage = NO;
 
@@ -217,6 +249,10 @@
 }
 
 - (void)loadStartPage {
+    UIView *oldContainer = self.remoteView.superview ?: self.webView.superview;
+    if (self.remoteView || self.remoteTabId.length || self.remoteOpening) {
+        [self teardownRemoteState];
+    }
     [self createWebViewIfNeeded];
     self.isStartPage = YES;
     self.currentURL = nil;
@@ -238,10 +274,30 @@
     NSURL *baseURL = [NSURL fileURLWithPath:[[NSBundle mainBundle] resourcePath]
                                 isDirectory:YES];
     [self.webView loadHTMLString:html baseURL:baseURL];
+    if (oldContainer && self.webView.superview != oldContainer) {
+        self.webView.frame = oldContainer.bounds;
+        [oldContainer insertSubview:self.webView atIndex:0];
+    }
     [self.delegate webTabDidUpdateURL:self];
 }
 
 - (void)reload {
+    if (self.usingRemote && self.remoteView) {
+        IBRemoteSession *session = [IBRemoteSession sharedSession];
+        if (self.remoteTabId.length && (session.isReady || session.isConnecting)) {
+            self.loading = YES;
+            self.progress = 0.15;
+            [self.delegate webTabDidStartLoading:self];
+            [self.delegate webTabDidUpdateProgress:self];
+            [session reloadTab:self.remoteTabId];
+            return;
+        }
+        NSURL *target = self.currentURL ? self.currentURL : self.requestedURL;
+        if (!target) { return; }
+        [self loadRemoteURL:target];
+        [self openRemoteTabIfNeeded];
+        return;
+    }
     if (!self.webView) {
         [self restoreIfNeeded];
         return;
@@ -258,58 +314,98 @@
 }
 
 - (void)stopLoading {
+    if (self.usingRemote && self.remoteView) {
+        if (self.remoteTabId.length) {
+            [[IBRemoteSession sharedSession] stopTab:self.remoteTabId];
+        }
+        self.loading = NO;
+        return;
+    }
     [self.webView stopLoading];
     self.loading = NO;
 }
 
 - (void)goBack {
+    if (self.usingRemote && self.remoteView) {
+        if (self.remoteCanGoBack && self.remoteTabId.length) {
+            [[IBRemoteSession sharedSession] backTab:self.remoteTabId];
+        }
+        return;
+    }
     if ([self.webView canGoBack]) { [self.webView goBack]; }
 }
 
 - (void)goForward {
+    if (self.usingRemote && self.remoteView) {
+        if (self.remoteCanGoForward && self.remoteTabId.length) {
+            [[IBRemoteSession sharedSession] forwardTab:self.remoteTabId];
+        }
+        return;
+    }
     if ([self.webView canGoForward]) { [self.webView goForward]; }
 }
 
-- (BOOL)canGoBack { return self.webView ? self.webView.canGoBack : NO; }
-- (BOOL)canGoForward { return self.webView ? self.webView.canGoForward : NO; }
+- (BOOL)canGoBack {
+    if (self.usingRemote && self.remoteView) { return self.remoteCanGoBack; }
+    return self.webView ? self.webView.canGoBack : NO;
+}
+
+- (BOOL)canGoForward {
+    if (self.usingRemote && self.remoteView) { return self.remoteCanGoForward; }
+    return self.webView ? self.webView.canGoForward : NO;
+}
 
 - (void)unload {
-    if (!self.webView) { return; }
+    [self cancelRemoteOpenTimeout];
 
-    if (!self.isStartPage && self.webView.URL) {
-        IBSettings *settings = [IBSettings sharedSettings];
-        if (![IBURLNormalizer isRelayURL:self.webView.URL baseURL:settings.relayBaseURL]) {
-            self.currentURL = self.webView.URL;
+    if (self.webView) {
+        if (!self.isStartPage && !self.usingRemote && self.webView.URL) {
+            IBSettings *settings = [IBSettings sharedSettings];
+            if (![IBURLNormalizer isRelayURL:self.webView.URL baseURL:settings.relayBaseURL]) {
+                self.currentURL = self.webView.URL;
+            }
+            self.requestedURL = self.webView.URL;
         }
-        self.requestedURL = self.webView.URL;
-    }
 
-    if (self.observing) {
-        [self.webView removeObserver:self forKeyPath:@"estimatedProgress"];
-        [self.webView removeObserver:self forKeyPath:@"title"];
-        [self.webView removeObserver:self forKeyPath:@"loading"];
-        self.observing = NO;
+        if (self.observing) {
+            [self.webView removeObserver:self forKeyPath:@"estimatedProgress"];
+            [self.webView removeObserver:self forKeyPath:@"title"];
+            [self.webView removeObserver:self forKeyPath:@"loading"];
+            self.observing = NO;
+        }
+        self.webView.navigationDelegate = nil;
+        self.webView.UIDelegate = nil;
+        [self.webView stopLoading];
+        [self.webView removeFromSuperview];
+        self.webView = nil;
     }
-    self.webView.navigationDelegate = nil;
-    self.webView.UIDelegate = nil;
-    [self.webView stopLoading];
-    [self.webView removeFromSuperview];
-    self.webView = nil;
+    if (self.remoteView || self.remoteTabId.length || self.remoteOpening) {
+        [self teardownRemoteState];
+    }
     self.loading = NO;
 }
 
 - (void)restoreIfNeeded {
+    IBSettings *settings = [IBSettings sharedSettings];
+    if (settings.remoteEnabled && !self.isStartPage && self.requestedURL) {
+        if (!self.remoteView) {
+            [self createRemoteViewIfNeeded];
+        }
+        self.usingRemote = YES;
+        [self openRemoteTabIfNeeded];
+        return;
+    }
     if (self.webView) { return; }
     [self createWebViewIfNeeded];
     if (self.isStartPage || !self.requestedURL) {
         [self loadStartPage];
         return;
     }
-    self.webView.customUserAgent = [[IBSettings sharedSettings] userAgentString];
+    self.webView.customUserAgent = settings.userAgentString;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:self.requestedURL
                                                            cachePolicy:NSURLRequestUseProtocolCachePolicy
                                                        timeoutInterval:30.0];
-    [request setValue:[[IBSettings sharedSettings] userAgentString]
+    [request setValue:settings.userAgentString
    forHTTPHeaderField:@"User-Agent"];
     [self.webView loadRequest:request];
 }
@@ -317,6 +413,23 @@
 #pragma mark - Reader
 
 - (void)evaluateReaderWithCompletion:(void (^)(NSDictionary *result))completion {
+    if (self.usingRemote && self.remoteView) {
+        IBRemoteSession *session = [IBRemoteSession sharedSession];
+        if (!self.remoteTabId.length || !session.isReady) {
+            if (completion) { completion(nil); }
+            return;
+        }
+        NSString *reqId = [self nextRemoteRequestId];
+        if (completion) {
+            if (!self.remoteReaderCompletions) {
+                self.remoteReaderCompletions = [NSMutableDictionary dictionary];
+            }
+            id blockObject = [completion copy];
+            self.remoteReaderCompletions[reqId] = blockObject;
+        }
+        [session readerTab:self.remoteTabId reqId:reqId];
+        return;
+    }
     if (!self.webView) {
         if (completion) { completion(nil); }
         return;
@@ -338,7 +451,310 @@
     }];
 }
 
+#pragma mark - Modo remoto (IBrowse Remote)
+
+- (NSString *)nextRemoteRequestId {
+    IBRemoteRequestSeq += 1;
+    return [NSString stringWithFormat:@"r%ld", (long)IBRemoteRequestSeq];
+}
+
+- (void)createRemoteViewIfNeeded {
+    if (self.remoteView) { return; }
+    IBRemoteView *view = [[IBRemoteView alloc] initWithFrame:CGRectZero];
+    view.delegate = self;
+    view.autoresizingMask = UIViewAutoresizingFlexibleWidth |
+                            UIViewAutoresizingFlexibleHeight;
+    self.remoteView = view;
+}
+
+- (void)cancelRemoteOpenTimeout {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(remoteOpenTimedOut:)
+                                               object:nil];
+}
+
+- (void)remoteOpenTimedOut:(NSString *)reqId {
+    if (!self.remoteOpening || ![self.remoteReqId isEqualToString:reqId]) { return; }
+    self.remoteOpening = NO;
+    self.remoteReqId = nil;
+    [self remoteConnectionFailed:@"El PC tardó demasiado en responder. Comprueba que el servidor remoto siga encendido."];
+}
+
+- (void)teardownRemoteState {
+    [self cancelRemoteOpenTimeout];
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] closeTab:self.remoteTabId];
+    }
+    self.remoteTabId = nil;
+    self.remoteReqId = nil;
+    self.remoteOpening = NO;
+    self.remoteCanGoBack = NO;
+    self.remoteCanGoForward = NO;
+    [self.remoteView hideInput];
+    self.remoteView.delegate = nil;
+    [self.remoteView removeFromSuperview];
+    self.remoteView = nil;
+    self.usingRemote = NO;
+    if (self.remoteReaderCompletions.count) {
+        NSDictionary *pending = [self.remoteReaderCompletions copy];
+        [self.remoteReaderCompletions removeAllObjects];
+        for (NSString *key in pending) {
+            void (^completion)(NSDictionary *) = (void (^)(NSDictionary *))pending[key];
+            completion(nil);
+        }
+    }
+}
+
+- (void)loadRemoteURL:(NSURL *)url {
+    UIView *oldContainer = self.webView.superview ?: self.remoteView.superview;
+    [self teardownRemoteState];
+    self.isStartPage = NO;
+    self.currentURL = url;
+    self.requestedURL = url;
+    self.loading = YES;
+    self.progress = 0.1;
+    self.title = [IBURLNormalizer displayHostForURL:url];
+    [self createRemoteViewIfNeeded];
+    self.usingRemote = YES;
+    [self.remoteView reset];
+    [self.remoteView showStatus:@"Conectando con el PC…"];
+
+    if (oldContainer) {
+        if (self.webView && self.webView.superview == oldContainer) {
+            [self.webView removeFromSuperview];
+        }
+        if (self.remoteView.superview != oldContainer) {
+            self.remoteView.frame = oldContainer.bounds;
+            [oldContainer insertSubview:self.remoteView atIndex:0];
+        }
+    }
+    [self.delegate webTabDidStartLoading:self];
+    [self.delegate webTabDidUpdateURL:self];
+}
+
+- (void)openRemoteTabIfNeeded {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] selectTab:self.remoteTabId];
+        return;
+    }
+    if (self.remoteOpening) { return; }
+    NSURL *target = self.requestedURL ? self.requestedURL : self.currentURL;
+    if (!target) { return; }
+
+    IBSettings *settings = [IBSettings sharedSettings];
+    if (![settings isRemoteConfigured]) {
+        [self remoteShowError:@"Configura la dirección del PC en Ajustes > Modo Remoto."];
+        return;
+    }
+    if (!self.remoteView) {
+        [self createRemoteViewIfNeeded];
+    }
+    self.usingRemote = YES;
+
+    IBRemoteSession *session = [IBRemoteSession sharedSession];
+    if (!session.isReady && !session.isConnecting) {
+        CGSize size = self.remoteView.bounds.size;
+        if (size.width >= 320.0 && size.height >= 240.0) {
+            [session resizeToWidth:(NSInteger)llround(size.width)
+                            height:(NSInteger)llround(size.height)];
+        }
+        [self.remoteView showStatus:@"Conectando con el PC…"];
+        [session connectToHost:[settings remoteServerHost]
+                          port:[settings remoteServerPort]];
+    } else if (session.isConnecting) {
+        [self.remoteView showStatus:@"Conectando con el PC…"];
+    } else {
+        [self.remoteView showStatus:@"Cargando…"];
+    }
+
+    NSString *reqId = [self nextRemoteRequestId];
+    self.remoteReqId = reqId;
+    self.remoteOpening = YES;
+    BOOL wasLoading = self.loading;
+    self.loading = YES;
+    self.progress = 0.1;
+    if (!wasLoading) {
+        [self.delegate webTabDidStartLoading:self];
+    }
+    [session openURL:target.absoluteString reqId:reqId];
+    [self performSelector:@selector(remoteOpenTimedOut:)
+               withObject:reqId
+               afterDelay:20.0];
+}
+
+- (void)adoptRemoteTabWithId:(NSString *)tabId url:(NSURL *)url {
+    [self cancelRemoteOpenTimeout];
+    self.remoteTabId = tabId;
+    self.remoteReqId = nil;
+    self.remoteOpening = NO;
+    self.isStartPage = NO;
+    if (url) {
+        self.currentURL = url;
+        self.requestedURL = url;
+        self.title = [IBURLNormalizer displayHostForURL:url];
+    } else {
+        self.currentURL = nil;
+        self.requestedURL = nil;
+        self.title = @"Nueva pestaña";
+    }
+    self.loading = YES;
+    self.progress = 0.2;
+    self.remoteCanGoBack = NO;
+    self.remoteCanGoForward = NO;
+    [self createRemoteViewIfNeeded];
+    self.usingRemote = YES;
+    [self.remoteView reset];
+    [self.remoteView showStatus:@"Cargando…"];
+}
+
+- (void)remoteApplyState:(NSDictionary *)message {
+    if (![message isKindOfClass:[NSDictionary class]]) { return; }
+
+    NSString *urlString = message[@"url"];
+    if ([urlString isKindOfClass:[NSString class]] && urlString.length) {
+        NSURL *url = [NSURL URLWithString:urlString];
+        if (url && [IBURLNormalizer isHTTPURL:url]) {
+            self.currentURL = url;
+            self.requestedURL = url;
+        }
+    }
+
+    BOOL wasLoading = self.loading;
+    self.loading = [message[@"loading"] boolValue];
+    double progress = [message[@"progress"] doubleValue];
+    if (progress < 0.0) { progress = 0.0; }
+    if (progress > 1.0) { progress = 1.0; }
+    self.progress = progress;
+    self.remoteCanGoBack = [message[@"canGoBack"] boolValue];
+    self.remoteCanGoForward = [message[@"canGoForward"] boolValue];
+
+    NSString *title = message[@"title"];
+    if ([title isKindOfClass:[NSString class]] && title.length) {
+        [self setTitle:title];
+    }
+
+    if (self.loading && !wasLoading) {
+        [self.delegate webTabDidStartLoading:self];
+    }
+    [self.delegate webTabDidUpdateProgress:self];
+    [self.delegate webTabDidUpdateURL:self];
+    if (!self.loading && wasLoading) {
+        [self.delegate webTabDidFinishLoading:self];
+    }
+}
+
+- (void)remoteShowError:(NSString *)message {
+    self.loading = NO;
+    self.progress = 0.0;
+    NSString *text = message.length ? message : @"No se pudo cargar la página.";
+    NSError *error = [NSError errorWithDomain:@"IBRemoteErrorDomain"
+                                         code:1
+                                     userInfo:@{ NSLocalizedDescriptionKey: text }];
+    [self.delegate webTab:self didFailWithError:error];
+    [self.delegate webTabDidUpdateProgress:self];
+}
+
+- (void)remoteShowNotice:(NSString *)message {
+    if (message.length) {
+        NSLog(@"[IBrowse] aviso remoto: %@", message);
+    }
+}
+
+- (void)remoteConnectionFailed:(NSString *)message {
+    [self cancelRemoteOpenTimeout];
+    self.remoteOpening = NO;
+    self.remoteReqId = nil;
+    self.remoteTabId = nil;
+    self.remoteCanGoBack = NO;
+    self.remoteCanGoForward = NO;
+    self.loading = NO;
+    self.progress = 0.0;
+    NSString *text = message.length ? message : @"No se pudo conectar con el PC.";
+    NSError *error = [NSError errorWithDomain:@"IBRemoteErrorDomain"
+                                         code:2
+                                     userInfo:@{ NSLocalizedDescriptionKey: text }];
+    [self.delegate webTab:self didFailWithError:error];
+    [self.delegate webTabDidUpdateProgress:self];
+    [self.delegate webTabDidUpdateURL:self];
+}
+
+- (void)remoteShowFrame:(UIImage *)image width:(CGFloat)width height:(CGFloat)height {
+    if (!self.remoteView) { return; }
+    [self.remoteView setImage:image width:width height:height];
+}
+
+- (void)remoteFocusField:(NSDictionary *)field {
+    if (!self.usingRemote || !self.remoteView) { return; }
+    if (!self.remoteView.window) { return; }
+    [self.remoteView showField:field];
+}
+
+- (void)remoteBlurField {
+    [self.remoteView hideInput];
+}
+
+- (void)remoteTabClosedByServer {
+    self.remoteTabId = nil;
+    self.remoteReqId = nil;
+    self.remoteOpening = NO;
+    self.loading = NO;
+    self.progress = 0.0;
+    self.remoteCanGoBack = NO;
+    self.remoteCanGoForward = NO;
+    NSString *text = @"La página cerró esta pestaña. Pulsa recargar para volver a abrirla.";
+    NSError *error = [NSError errorWithDomain:@"IBRemoteErrorDomain"
+                                         code:3
+                                     userInfo:@{ NSLocalizedDescriptionKey: text }];
+    [self.delegate webTab:self didFailWithError:error];
+    [self.delegate webTabDidUpdateProgress:self];
+}
+
+- (void)remoteReaderResultWithReqId:(NSString *)reqId result:(NSDictionary *)result {
+    if (!reqId.length) { return; }
+    id blockObject = self.remoteReaderCompletions[reqId];
+    if (!blockObject) { return; }
+    [self.remoteReaderCompletions removeObjectForKey:reqId];
+    void (^completion)(NSDictionary *) = (void (^)(NSDictionary *))blockObject;
+    NSDictionary *article = [result isKindOfClass:[NSDictionary class]] ? result : nil;
+    completion(article);
+}
+
+#pragma mark - IBRemoteViewDelegate
+
+- (void)remoteView:(IBRemoteView *)view didTapAtX:(CGFloat)x y:(CGFloat)y {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] tapTab:self.remoteTabId x:x y:y];
+    }
+}
+
+- (void)remoteView:(IBRemoteView *)view didScrollAtX:(CGFloat)x y:(CGFloat)y
+                dx:(CGFloat)dx dy:(CGFloat)dy {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] scrollTab:self.remoteTabId
+                                                 x:x y:y dx:dx dy:dy];
+    }
+}
+
+- (void)remoteView:(IBRemoteView *)view didChangeText:(NSString *)text {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] textTab:self.remoteTabId value:text];
+    }
+}
+
+- (void)remoteView:(IBRemoteView *)view didPressKey:(NSString *)key {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] keyTab:self.remoteTabId key:key];
+    }
+}
+
+- (void)remoteViewDidRequestBlur:(IBRemoteView *)view {
+    if (self.remoteTabId.length) {
+        [[IBRemoteSession sharedSession] blurTab:self.remoteTabId];
+    }
+}
+
 #pragma mark - Title / state
+
 
 - (void)setTitle:(NSString *)title {
     NSString *clean = [title stringByTrimmingCharactersInSet:

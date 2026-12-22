@@ -1,0 +1,17 @@
+{
+  "name": "ibrowse-remote",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Servidor de renderizado remoto para IBrowse: renderiza webs actuales con Chrome moderno y las transmite al iPad con iOS 9.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

@@ -3,15 +3,17 @@
 Navegador para **iPad mini 1 (armv7) con iOS 9.3.6**, pensado para seguir usando
 un iPad de 2012 con webs actuales. Está construido sobre **WKWebView** (el motor
 que trae iOS 9) y añade lo que se puede añadir desde la app: polyfills, bloqueo
-de anuncios, modo lector, descargas y un **Modo Relay** opcional que adapta el
-JavaScript moderno desde un PC de la red local.
+de anuncios, modo lector, descargas, un **Modo Relay** opcional que adapta el
+JavaScript moderno desde un PC de la red local y un **Modo Remoto** opcional
+que renderiza las webs en un Chrome del PC y envía la imagen al iPad.
 
 > **Honestidad primero:** iOS 9 no permite sustituir WebKit. Ningún navegador
 > de la App Store puede hacerlo y compilar un motor nuevo para armv7 no es
-> viable. IBrowse reduce los fallos todo lo que se puede reducir, pero no
-> convierte un iPad mini 1 en un iPad moderno. Las webs que dependen de
-> WebAssembly, WebGL pesado, módulos ES, service workers o TLS moderno seguirán
-> fallando.
+> viable. IBrowse reduce los fallos con polyfills, con el Relay y, para webs
+> que el WebKit de 2015 ya no puede ejecutar (módulos ES, WebAssembly, TLS
+> moderno…), con el Modo Remoto: en ese modo el que trabaja es un Chrome
+> moderno del PC y el iPad actúa como pantalla táctil. El Modo Remoto necesita
+> el PC encendido y en la misma red WiFi; no es magia dentro del iPad.
 
 ## Qué incluye
 
@@ -31,6 +33,11 @@ JavaScript moderno desde un PC de la red local.
 - **Modo Relay opcional**: un servidor Node 18 en el PC descarga la web,
   reescribe HTML/CSS, transpila JavaScript moderno con esbuild a `safari9` y
   mantiene las cookies de sesión.
+- **Modo Remoto opcional (nuevo en 2.0)**: un Chrome/Edge moderno del PC
+  renderiza la página con Playwright y el servidor (`remote/server.js`) envía
+  fotogramas JPEG por TCP; el iPad los muestra y devuelve toques, scroll,
+  texto y teclas. Permite ver webs con módulos ES, WebAssembly, CSS nuevo o
+  TLS actual aunque iOS 9 no pueda ejecutarlas.
 - **Sin telemetría, sin cuentas, sin publicidad**.
 
 ## Requisitos
@@ -42,6 +49,7 @@ JavaScript moderno desde un PC de la red local.
 | Jailbreak | Sí, con **AppSync Unified** |
 | Compilación | Theos + toolchain LLVM de L1ghtmann + SDK `iPhoneOS9.3` + `ldid` |
 | Relay (opcional) | Node.js 18+ en el PC |
+| Remoto (opcional) | Node.js 18+ y Chrome o Edge en el PC |
 
 El proyecto está preparado para compilarse **sin Mac** mediante GitHub Actions,
 igual que la guía `Guia-IPA-iOS9`.
@@ -56,8 +64,10 @@ igual que la guía `Guia-IPA-iOS9`.
 4. El workflow también crea un Release con el `.ipa` si se ejecuta a mano o se
    sube a `main`.
 
-El flujo comprueba fuentes, metadatos, recursos, sintaxis JavaScript, compila
-con Theos, verifica que el binario sea armv7 y revisa la estructura del IPA.
+El flujo comprueba fuentes, metadatos, recursos y sintaxis JavaScript, ejecuta
+la prueba de humo del servidor remoto (`remote/test/smoke.js` con Chrome
+headless contra un sitio local), compila con Theos, verifica que el binario sea
+armv7 y revisa la estructura del IPA.
 
 ### Local (macOS o Linux)
 
@@ -77,8 +87,11 @@ Descarga el IPA ya compilado desde
 [**Releases → último build**](https://github.com/lofturb/ibrowse/releases/latest):
 
 ```text
-https://github.com/lofturb/ibrowse/releases/latest/download/com.lofturb.ibrowse_1.0.0.ipa
+https://github.com/lofturb/ibrowse/releases/latest
 ```
+
+El nombre exacto del archivo depende de la versión (`com.lofturb.ibrowse_2.0.0.ipa`
+en la 2.0.0).
 
 Con el iPad conectado por USB y `ideviceinstaller` en el PC:
 
@@ -122,6 +135,49 @@ El servidor:
 
 Detalles y variables de entorno en [`relay/README.md`](relay/README.md).
 
+## Modo Remoto (Chrome en el PC)
+
+El Modo Remoto sirve para las webs que ni siquiera el Relay puede arreglar: el
+PC abre la página en un Chrome real y el iPad solo muestra la imagen.
+
+1. En el PC, con Chrome o Edge instalado y Node.js 18+:
+
+   ```bat
+   cd remote
+   npm install
+   start-server.bat
+   ```
+
+   La consola muestra la dirección que debe escribir el iPad, por ejemplo
+   `192.168.0.198:8099`. Deja la ventana abierta y permite Node.js en el
+   firewall (red privada).
+
+2. En el iPad: **Ajustes → Modo Remoto**, activa **Activar Modo Remoto**,
+   escribe la dirección del PC y pulsa **Probar conexión**.
+3. Navega con IBrowse: la página se ve en el iPad, pero se ejecuta en el PC.
+   Toca para pulsar, arrastra para desplazarte y escribe en la barra nativa
+   que aparece al tocar un campo. Los enlaces con `target=_blank` abren una
+   pestaña nueva remota.
+
+Qué hace el servidor:
+
+- lanza Chrome/Edge en modo headless con un perfil persistente
+  (`remote/.chrome-profile`);
+- transmite un screencast JPEG (calidad 62, hasta 15 fps) con
+  `Page.startScreencast` por CDP;
+- traduce toques, rueda, texto y teclas a eventos reales de Chrome;
+- mantiene una pestaña remota por pestaña de IBrowse y la cierra al salir;
+- expone `GET /health` y una página de estado en `http://IP-DEL-PC:8099/`.
+
+Detalles, variables de entorno, protocolo IBRP y pruebas en
+[`remote/README.md`](remote/README.md).
+
+> **Seguridad:** IBRP viaja **sin TLS ni autenticación** por la red local. El
+> servidor controla un Chrome real del PC y ve las páginas y el texto que
+> pasan por él. Úsalo solo en una WiFi de confianza, no redirijas el puerto
+> 8099 en el router y no inicies sesión en banca ni cuentas sensibles dentro
+> del Modo Remoto.
+
 ## Estructura
 
 ```
@@ -130,7 +186,9 @@ app/
   control                  metadatos del paquete
   main.m / AppDelegate.m
   IBBrowserViewController  interfaz principal, pestañas, barra y menú
-  IBWebTab                 WKWebView, navegación, puente JS, descargas
+  IBWebTab                 WKWebView, navegación, puente JS, descargas y modo remoto
+  IBRemoteSession          cliente TCP del protocolo IBRP (CFStream, iOS 9)
+  IBRemoteView             vista de fotogramas JPEG, gestos y barra de texto
   IBSettings               preferencias y user agents
   IBContentBlocker         inyección de polyfills/bloqueador/puente
   IBHistoryStore           historial en plist
@@ -159,6 +217,13 @@ tools/
 relay/
   server.js                proxy/transpilador para el iPad
   package.json
+remote/
+  server.js                servidor IBrowse Remote 2.0 (HTTP + IBRP + Playwright)
+  start-server.bat         arranque con doble clic en Windows
+  test/smoke.js            prueba de humo de extremo a extremo (sin iPad)
+  test/fixture.js          sitio local de pruebas
+  test/helpers.js          cliente IBRP de pruebas
+  README.md                protocolo, variables y seguridad
 entrega-web/
   index.html               página de instalación local
   servir.py                servidor con MIME correcto para .ipa
@@ -179,6 +244,12 @@ entrega-web/
 - **Relay**: no proxyfica WebSockets, no resuelve módulos ES con imports, no
   ejecuta WebAssembly y no arregla TLS del lado del iPad. Tampoco es un
   navegador remoto: el HTML sigue renderizándose en el iPad.
+- **Modo Remoto**: depende de un PC encendido con Chrome y el servidor remoto
+  en marcha, y de que iPad y PC estén en la misma red WiFi. La imagen llega a
+  hasta 15 fps JPEG (no es vídeo fluido), el scroll y el zoom nativo de iOS no
+  existen, el vídeo con DRM puede no reproducirse y las descargas/lector
+  funcionan de forma distinta (el lector extrae el texto en el PC). No uses
+  banca ni contraseñas importantes: el tráfico va sin cifrar por la red local.
 - **Rendimiento**: 512 MB de RAM y un A5. Muchas pestañas abiertas se notan.
   IBrowse descarga las pestañas no visibles cuando hay poca memoria.
 - **App Store**: no es instalable desde la App Store; requiere jailbreak.
@@ -188,13 +259,16 @@ entrega-web/
 IBrowse no envía telemetría. El historial, los marcadores, la sesión y las
 descargas se guardan en el iPad (`Documents` y `/var/mobile/Media/IBrowse`).
 El Modo Relay es un servidor tuyo y solo se usa si lo activas; aun así, ve las
-páginas y las cookies que pasan por él.
+páginas y las cookies que pasan por él. El Modo Remoto también es tu propio
+servidor, desactivado por defecto: cuando lo activas, el Chrome del PC ve las
+páginas y el texto que escribes y la imagen viaja sin cifrar por la red local.
 
 ## Créditos
 
 - Estructura de compilación basada en **Guia-IPA-iOS9**.
 - Theos, toolchain LLVM de **L1ghtmann**, SDK `iPhoneOS9.3`, `ldid`.
 - **esbuild** y **cheerio** para el relay.
+- **playwright-core** para controlar Chrome/Edge en el servidor remoto.
 - WebKit es propiedad de Apple.
 
 Licencia MIT. Proyecto personal, sin afiliación con Apple, Brave ni DuckDuckGo.

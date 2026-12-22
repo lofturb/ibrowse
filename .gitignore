@@ -16,6 +16,13 @@ relay/node_modules/
 relay/.cache/
 npm-debug.log*
 
+# Servidor remoto (IBrowse Remote)
+remote/node_modules/
+remote/.chrome-profile/
+remote/test/out/
+remote/*.log
+remote/*.pid
+
 # Entorno
 .DS_Store
 Thumbs.db

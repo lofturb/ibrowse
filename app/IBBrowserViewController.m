@@ -15,13 +15,16 @@
 #import "IBSettingsViewController.h"
 #import "IBAboutViewController.h"
 #import "AppDelegate.h"
+#import "IBRemoteSession.h"
+#import "IBRemoteView.h"
+#import <math.h>
 
 static const CGFloat IBKTabBarHeight = 38.0;
 static const CGFloat IBKAddressRowHeight = 48.0;
 static const CGFloat IBKTabChipHeight = 30.0;
 static const CGFloat IBKButtonWidth = 42.0;
 
-@interface IBBrowserViewController () <IBWebTabDelegate, UITextFieldDelegate>
+@interface IBBrowserViewController () <IBWebTabDelegate, UITextFieldDelegate, IBRemoteSessionDelegate>
 
 @property (nonatomic, strong) NSMutableArray *tabs;
 @property (nonatomic, assign) NSInteger currentIndex;
@@ -47,6 +50,8 @@ static const CGFloat IBKButtonWidth = 42.0;
 
 @property (nonatomic, assign) BOOL editingAddress;
 @property (nonatomic, assign) BOOL lastPrivateMode;
+@property (nonatomic, assign) BOOL lastRemoteEnabled;
+@property (nonatomic, copy) NSString *lastRemoteServer;
 
 @end
 
@@ -61,9 +66,16 @@ static const CGFloat IBKButtonWidth = 42.0;
         _chips = [NSMutableArray array];
         _currentIndex = -1;
         _lastPrivateMode = [[IBSettings sharedSettings] privateMode];
+        _lastRemoteEnabled = [[IBSettings sharedSettings] remoteEnabled];
+        _lastRemoteServer = [[[IBSettings sharedSettings] remoteServer] copy];
+        [IBRemoteSession sharedSession].delegate = self;
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(settingsDidChange:)
                                                      name:IBSettingsDidChangeNotification
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(applicationDidBecomeActive:)
+                                                     name:UIApplicationDidBecomeActiveNotification
                                                    object:nil];
     }
     return self;
@@ -71,6 +83,10 @@ static const CGFloat IBKButtonWidth = 42.0;
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if ([IBRemoteSession sharedSession].delegate == self) {
+        [IBRemoteSession sharedSession].delegate = nil;
+    }
+    [[IBRemoteSession sharedSession] disconnect];
 }
 
 - (void)viewDidLoad {
@@ -354,8 +370,15 @@ static const CGFloat IBKButtonWidth = 42.0;
 
 - (void)layoutCurrentWebView {
     IBWebTab *tab = [self currentTab];
-    if (tab.webView) {
-        tab.webView.frame = self.contentView.bounds;
+    UIView *content = tab.contentView;
+    if (content) {
+        content.frame = self.contentView.bounds;
+    }
+    CGSize size = self.contentView.bounds.size;
+    NSInteger width = (NSInteger)llround(size.width);
+    NSInteger height = (NSInteger)llround(size.height);
+    if (width >= 320 && height >= 240) {
+        [[IBRemoteSession sharedSession] resizeToWidth:width height:height];
     }
 }
 
@@ -401,20 +424,34 @@ static const CGFloat IBKButtonWidth = 42.0;
 }
 
 - (void)attachCurrentTab {
+    IBWebTab *current = [self currentTab];
     for (IBWebTab *tab in self.tabs) {
+        if (tab != current) {
+            [tab.remoteView hideInput];
+        }
         if (tab.webView.superview == self.contentView) {
             [tab.webView removeFromSuperview];
         }
+        if (tab.remoteView.superview == self.contentView) {
+            [tab.remoteView removeFromSuperview];
+        }
     }
-    IBWebTab *tab = [self currentTab];
-    if (!tab) { return; }
+    if (!current) { return; }
 
-    [tab restoreIfNeeded];
-    if (tab.webView && tab.webView.superview != self.contentView) {
-        tab.webView.frame = self.contentView.bounds;
-        [self.contentView insertSubview:tab.webView atIndex:0];
+    CGSize size = self.contentView.bounds.size;
+    NSInteger width = (NSInteger)llround(size.width);
+    NSInteger height = (NSInteger)llround(size.height);
+    if (width >= 320 && height >= 240) {
+        [[IBRemoteSession sharedSession] resizeToWidth:width height:height];
     }
-    tab.presentingViewController = self;
+
+    [current restoreIfNeeded];
+    UIView *content = current.contentView;
+    if (content && content.superview != self.contentView) {
+        content.frame = self.contentView.bounds;
+        [self.contentView insertSubview:content atIndex:0];
+    }
+    current.presentingViewController = self;
 }
 
 - (void)selectTabAtIndex:(NSInteger)index {
@@ -914,12 +951,27 @@ static const CGFloat IBKButtonWidth = 42.0;
     IBSettings *settings = [IBSettings sharedSettings];
 
     for (IBWebTab *tab in self.tabs) {
-        [tab refreshUserScripts];
-        tab.webView.customUserAgent = settings.userAgentString;
+        if (!tab.usingRemote) {
+            [tab refreshUserScripts];
+            tab.webView.customUserAgent = settings.userAgentString;
+        }
     }
 
-    if (settings.privateMode != self.lastPrivateMode) {
+    BOOL remoteChanged = (settings.remoteEnabled != self.lastRemoteEnabled) ||
+        ![(settings.remoteServer ?: @"") isEqualToString:(self.lastRemoteServer ?: @"")];
+    self.lastRemoteEnabled = settings.remoteEnabled;
+    self.lastRemoteServer = [settings.remoteServer copy];
+
+    BOOL privacyChanged = (settings.privateMode != self.lastPrivateMode);
+    if (privacyChanged) {
         self.lastPrivateMode = settings.privateMode;
+    }
+
+    if (remoteChanged) {
+        [self.errorView hide];
+        [[IBRemoteSession sharedSession] disconnect];
+    }
+    if (privacyChanged || remoteChanged) {
         [self rebuildTabsForPrivacyChange];
     }
 
@@ -1107,6 +1159,11 @@ static const CGFloat IBKButtonWidth = 42.0;
     }
 
     NSString *hint = @"Comprueba la conexión y que la dirección sea correcta.";
+    if ([error.domain isEqualToString:@"IBRemoteErrorDomain"]) {
+        hint = @"Comprueba que el servidor remoto esté encendido en el PC, que el iPad "
+                "y el PC estén en la misma red WiFi y que la dirección de Ajustes > "
+                "Modo Remoto sea correcta.";
+    }
     if ([error.domain isEqualToString:NSURLErrorDomain]) {
         if (error.code == NSURLErrorTimedOut) {
             hint = @"El servidor no respondió en 30 segundos. "
@@ -1123,8 +1180,11 @@ static const CGFloat IBKButtonWidth = 42.0;
         }
     }
 
-    NSString *detail = [NSString stringWithFormat:@"\n\n(%@ %ld)",
-                        error.domain, (long)error.code];
+    NSString *detail = @"";
+    if (![error.domain isEqualToString:@"IBRemoteErrorDomain"]) {
+        detail = [NSString stringWithFormat:@"\n\n(%@ %ld)",
+                  error.domain, (long)error.code];
+    }
     [self.errorView showWithTitle:@"No se pudo cargar la página"
                           message:[NSString stringWithFormat:@"%@\n\n%@%@",
                                    message, hint, detail]];
@@ -1183,4 +1243,208 @@ static const CGFloat IBKButtonWidth = 42.0;
     [self focusAddressField];
 }
 
+#pragma mark - Modo remoto (sesión y mensajes)
+
+- (IBWebTab *)tabForRemoteTabId:(NSString *)tabId {
+    if (![tabId isKindOfClass:[NSString class]] || tabId.length == 0) { return nil; }
+    for (IBWebTab *tab in self.tabs) {
+        if (tab.remoteTabId.length && [tab.remoteTabId isEqualToString:tabId]) {
+            return tab;
+        }
+    }
+    return nil;
+}
+
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(retryRemoteCurrentTab)
+                                               object:nil];
+    [self performSelector:@selector(retryRemoteCurrentTab)
+               withObject:nil
+               afterDelay:0.8];
+}
+
+- (void)retryRemoteCurrentTab {
+    IBWebTab *tab = [self currentTab];
+    if (!tab || !tab.usingRemote || !tab.requestedURL) { return; }
+    if (tab.remoteTabId.length || tab.remoteOpening) { return; }
+    IBRemoteSession *session = [IBRemoteSession sharedSession];
+    if (session.isConnecting) { return; }
+    [self.errorView hide];
+    [self attachCurrentTab];
+}
+
+- (void)remoteSessionDidBecomeReady:(IBRemoteSession *)session {
+    NSLog(@"[IBrowse] servidor remoto listo");
+}
+
+- (void)remoteSession:(IBRemoteSession *)session didFailWithError:(NSString *)message {
+    BOOL handled = NO;
+    for (IBWebTab *tab in self.tabs) {
+        if (tab.usingRemote && tab.remoteOpening) {
+            [tab remoteConnectionFailed:message];
+            handled = YES;
+        }
+    }
+    if (!handled) {
+        for (IBWebTab *tab in self.tabs) {
+            if (tab.usingRemote && tab.remoteTabId.length) {
+                [tab remoteConnectionFailed:message];
+                handled = YES;
+            }
+        }
+    }
+    if (!handled) {
+        [self showToast:(message.length ? message : @"No se pudo conectar con el PC")];
+    }
+}
+
+- (void)remoteSessionDidDisconnect:(IBRemoteSession *)session {
+    for (IBWebTab *tab in self.tabs) {
+        if (tab.usingRemote && (tab.remoteTabId.length || tab.remoteOpening)) {
+            [tab remoteConnectionFailed:
+                @"Se perdió la conexión con el PC. Toca recargar para reconectar."];
+        }
+    }
+}
+
+- (void)remoteSession:(IBRemoteSession *)session
+   didReceiveMessage:(NSDictionary *)message {
+    NSString *type = message[@"t"];
+    if (![type isKindOfClass:[NSString class]]) { return; }
+
+    if ([type isEqualToString:@"opened"]) {
+        NSString *reqId = [message[@"reqId"] isKindOfClass:[NSString class]]
+            ? message[@"reqId"] : nil;
+        NSString *tabId = [message[@"tabId"] isKindOfClass:[NSString class]]
+            ? message[@"tabId"] : nil;
+        if (tabId.length == 0) { return; }
+        IBWebTab *target = nil;
+        for (IBWebTab *tab in self.tabs) {
+            if (tab.remoteOpening && [tab.remoteReqId isEqualToString:reqId]) {
+                target = tab;
+                break;
+            }
+        }
+        if (!target) {
+            [session closeTab:tabId];
+            return;
+        }
+        [target cancelRemoteOpenTimeout];
+        target.remoteTabId = tabId;
+        target.remoteOpening = NO;
+        target.remoteReqId = nil;
+        if (target == [self currentTab]) {
+            [session selectTab:tabId];
+        }
+        [self saveSession];
+        return;
+    }
+
+    if ([type isEqualToString:@"popup"]) {
+        NSString *tabId = [message[@"tabId"] isKindOfClass:[NSString class]]
+            ? message[@"tabId"] : nil;
+        if (tabId.length == 0) { return; }
+        if ([self tabForRemoteTabId:tabId]) { return; }
+        NSString *urlString = [message[@"url"] isKindOfClass:[NSString class]]
+            ? message[@"url"] : @"";
+        NSURL *url = urlString.length ? [NSURL URLWithString:urlString] : nil;
+        IBWebTab *tab = [[IBWebTab alloc] initWithDelegate:self];
+        tab.presentingViewController = self;
+        [tab adoptRemoteTabWithId:tabId url:url];
+        [self.tabs addObject:tab];
+        self.currentIndex = (NSInteger)self.tabs.count - 1;
+        [self attachCurrentTab];
+        [self.errorView hide];
+        [self reloadTabChips];
+        [self updateAddressBar];
+        [self updateNavigationButtons];
+        [self saveSession];
+        return;
+    }
+
+    NSString *tabId = [message[@"tabId"] isKindOfClass:[NSString class]]
+        ? message[@"tabId"] : nil;
+    IBWebTab *tab = [self tabForRemoteTabId:tabId];
+
+    if ([type isEqualToString:@"state"]) {
+        if (tab) { [tab remoteApplyState:message]; }
+        return;
+    }
+    if ([type isEqualToString:@"focus"]) {
+        if (tab && tab == [self currentTab]) {
+            [tab remoteFocusField:message[@"field"]];
+        }
+        return;
+    }
+    if ([type isEqualToString:@"blur"]) {
+        if (tab) { [tab remoteBlurField]; }
+        return;
+    }
+    if ([type isEqualToString:@"readerResult"]) {
+        if (tab) {
+            NSString *reqId = [message[@"reqId"] isKindOfClass:[NSString class]]
+                ? message[@"reqId"] : nil;
+            id result = message[@"result"];
+            [tab remoteReaderResultWithReqId:reqId
+                                      result:[result isKindOfClass:[NSDictionary class]]
+                                             ? (NSDictionary *)result : nil];
+        }
+        return;
+    }
+    if ([type isEqualToString:@"closed"]) {
+        if (tab) {
+            [tab remoteTabClosedByServer];
+            [self reloadTabChips];
+            [self updateAddressBar];
+            [self updateNavigationButtons];
+        }
+        return;
+    }
+    if ([type isEqualToString:@"error"]) {
+        NSString *text = [message[@"message"] isKindOfClass:[NSString class]]
+            ? message[@"message"] : @"Error del modo remoto.";
+        NSString *reqId = [message[@"reqId"] isKindOfClass:[NSString class]]
+            ? message[@"reqId"] : nil;
+        if (!tab && reqId.length) {
+            for (IBWebTab *candidate in self.tabs) {
+                if (candidate.remoteOpening &&
+                    [candidate.remoteReqId isEqualToString:reqId]) {
+                    tab = candidate;
+                    break;
+                }
+            }
+        }
+        if (tab && tab.remoteOpening && reqId.length &&
+            [tab.remoteReqId isEqualToString:reqId]) {
+            [tab remoteConnectionFailed:text];
+        } else if (tab) {
+            [tab remoteShowError:text];
+        } else if (tabId.length == 0) {
+            [self showToast:text];
+        }
+        return;
+    }
+    if ([type isEqualToString:@"notice"]) {
+        NSString *text = [message[@"message"] isKindOfClass:[NSString class]]
+            ? message[@"message"] : @"";
+        if (text.length && (!tab || tab == [self currentTab])) {
+            [self showToast:text];
+        }
+        return;
+    }
+}
+
+- (void)remoteSession:(IBRemoteSession *)session
+      didReceiveImage:(UIImage *)image
+               width:(CGFloat)width
+              height:(CGFloat)height
+             forTabId:(NSString *)tabId {
+    IBWebTab *tab = [self tabForRemoteTabId:tabId];
+    if (tab) {
+        [tab remoteShowFrame:image width:width height:height];
+    }
+}
+
 @end
+

@@ -8,6 +8,8 @@ NSString *const IBSettingsKeyDesktopUA = @"IBDesktopUA";
 NSString *const IBSettingsKeyPrivate = @"IBPrivate";
 NSString *const IBSettingsKeyRelayEnabled = @"IBRelayEnabled";
 NSString *const IBSettingsKeyRelayBaseURL = @"IBRelayBaseURL";
+NSString *const IBSettingsKeyRemoteEnabled = @"IBRemoteEnabled";
+NSString *const IBSettingsKeyRemoteServer = @"IBRemoteServer";
 NSString *const IBSettingsKeySearchEngine = @"IBSearchEngine";
 NSString *const IBSettingsKeyRestoreSession = @"IBRestoreSession";
 
@@ -34,6 +36,8 @@ NSString *const IBSettingsKeyRestoreSession = @"IBRestoreSession";
             IBSettingsKeyPrivate: @NO,
             IBSettingsKeyRelayEnabled: @NO,
             IBSettingsKeyRelayBaseURL: @"http://192.168.1.7:8099",
+            IBSettingsKeyRemoteEnabled: @NO,
+            IBSettingsKeyRemoteServer: @"192.168.0.198:8099",
             IBSettingsKeySearchEngine: @"duckduckgo",
             IBSettingsKeyRestoreSession: @YES
         };
@@ -75,6 +79,9 @@ NSString *const IBSettingsKeyRestoreSession = @"IBRestoreSession";
 - (BOOL)relayEnabled { return [self boolForKey:IBSettingsKeyRelayEnabled]; }
 - (void)setRelayEnabled:(BOOL)value { [self setBool:value forKey:IBSettingsKeyRelayEnabled]; }
 
+- (BOOL)remoteEnabled { return [self boolForKey:IBSettingsKeyRemoteEnabled]; }
+- (void)setRemoteEnabled:(BOOL)value { [self setBool:value forKey:IBSettingsKeyRemoteEnabled]; }
+
 - (BOOL)restoreSession { return [self boolForKey:IBSettingsKeyRestoreSession]; }
 - (void)setRestoreSession:(BOOL)value { [self setBool:value forKey:IBSettingsKeyRestoreSession]; }
 
@@ -95,6 +102,74 @@ NSString *const IBSettingsKeyRestoreSession = @"IBRestoreSession";
     [[NSUserDefaults standardUserDefaults] setObject:clean forKey:IBSettingsKeyRelayBaseURL];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [self notifyChange];
+}
+
+- (NSString *)remoteServer {
+    NSString *value = [[NSUserDefaults standardUserDefaults] stringForKey:IBSettingsKeyRemoteServer];
+    if (!value || value.length == 0) { return @"192.168.0.198:8099"; }
+    return value;
+}
+
+- (void)setRemoteServer:(NSString *)value {
+    NSString *clean = [value stringByTrimmingCharactersInSet:
+                       [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while ([clean hasSuffix:@"/"]) {
+        clean = [clean substringToIndex:clean.length - 1];
+    }
+    if (clean.length == 0) { clean = @"192.168.0.198:8099"; }
+    [[NSUserDefaults standardUserDefaults] setObject:clean forKey:IBSettingsKeyRemoteServer];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    [self notifyChange];
+}
+
+- (void)parseRemoteServerHost:(NSString **)outHost port:(NSInteger *)outPort {
+    NSString *value = [[self remoteServer] stringByTrimmingCharactersInSet:
+                       [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([value hasPrefix:@"http://"]) {
+        value = [value substringFromIndex:7];
+    } else if ([value hasPrefix:@"https://"]) {
+        value = [value substringFromIndex:8];
+    }
+    NSRange slash = [value rangeOfString:@"/"];
+    if (slash.location != NSNotFound) {
+        value = [value substringToIndex:slash.location];
+    }
+    NSRange at = [value rangeOfString:@"@"];
+    if (at.location != NSNotFound) {
+        value = [value substringFromIndex:at.location + 1];
+    }
+
+    NSString *host = value;
+    NSInteger port = 8099;
+    NSRange colon = [value rangeOfString:@":" options:NSBackwardsSearch];
+    if (colon.location != NSNotFound) {
+        host = [value substringToIndex:colon.location];
+        NSString *portText = [value substringFromIndex:colon.location + 1];
+        if (portText.length > 0) {
+            NSInteger parsed = [portText integerValue];
+            port = (parsed > 0 && parsed <= 65535) ? parsed : 0;
+        }
+    }
+    if (outHost) { *outHost = host; }
+    if (outPort) { *outPort = port; }
+}
+
+- (NSString *)remoteServerHost {
+    NSString *host = nil;
+    [self parseRemoteServerHost:&host port:NULL];
+    return host ? host : @"";
+}
+
+- (NSInteger)remoteServerPort {
+    NSInteger port = 0;
+    [self parseRemoteServerHost:NULL port:&port];
+    return port;
+}
+
+- (BOOL)isRemoteConfigured {
+    NSString *host = [self remoteServerHost];
+    NSInteger port = [self remoteServerPort];
+    return host.length > 0 && port > 0 && port <= 65535;
 }
 
 - (NSString *)searchEngine {

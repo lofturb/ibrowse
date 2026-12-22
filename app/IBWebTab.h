@@ -2,6 +2,7 @@
 #import <WebKit/WebKit.h>
 
 @class IBWebTab;
+@class IBRemoteView;
 
 @protocol IBWebTabDelegate <NSObject>
 @optional
@@ -24,6 +25,14 @@
 @property (nonatomic, weak) UIViewController *presentingViewController;
 
 @property (nonatomic, strong, readonly) WKWebView *webView;
+/* Vista activa: la web local (WKWebView) o la vista remota (IBRemoteView). */
+@property (nonatomic, strong, readonly) UIView *contentView;
+@property (nonatomic, strong, readonly) IBRemoteView *remoteView;
+@property (nonatomic, assign, readonly, getter=isUsingRemote) BOOL usingRemote;
+@property (nonatomic, copy) NSString *remoteTabId;
+@property (nonatomic, copy) NSString *remoteReqId;
+@property (nonatomic, assign) BOOL remoteOpening;
+
 @property (nonatomic, strong) NSString *title;
 @property (nonatomic, strong, readonly) NSURL *currentURL;
 @property (nonatomic, strong, readonly) NSURL *requestedURL;
@@ -47,5 +56,18 @@
 - (void)restoreIfNeeded;
 
 - (void)evaluateReaderWithCompletion:(void (^)(NSDictionary *result))completion;
+
+/* Mensajes y eventos del servidor remoto (los enruta IBBrowserViewController). */
+- (void)adoptRemoteTabWithId:(NSString *)tabId url:(NSURL *)url;
+- (void)remoteApplyState:(NSDictionary *)message;
+- (void)remoteShowError:(NSString *)message;
+- (void)remoteShowNotice:(NSString *)message;
+- (void)remoteConnectionFailed:(NSString *)message;
+- (void)remoteShowFrame:(UIImage *)image width:(CGFloat)width height:(CGFloat)height;
+- (void)remoteFocusField:(NSDictionary *)field;
+- (void)remoteBlurField;
+- (void)remoteTabClosedByServer;
+- (void)remoteReaderResultWithReqId:(NSString *)reqId result:(NSDictionary *)result;
+- (void)cancelRemoteOpenTimeout;
 
 @end

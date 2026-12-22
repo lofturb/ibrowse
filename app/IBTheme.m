@@ -48,7 +48,7 @@
 
 + (NSString *)appVersion {
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return version ? version : @"1.0.0";
+    return version ? version : @"2.0.0";
 }
 
 @end

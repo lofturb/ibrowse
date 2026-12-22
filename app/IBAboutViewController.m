@@ -71,7 +71,7 @@
                color:[IBTheme text]
              spacing:2.0
                   to:text];
-    [self appendText:[NSString stringWithFormat:@"Versión %@ · WebKit iOS 9 · armv7\n\n",
+    [self appendText:[NSString stringWithFormat:@"Versión %@ · WebKit iOS 9 + Modo Remoto · armv7\n\n",
                       [IBTheme appVersion]]
                 font:[IBTheme fontOfSize:12.5]
                color:[IBTheme tertiaryText]
@@ -105,6 +105,9 @@
                      "· Modo lector que extrae el texto del artículo.\n"
                      "· Modo Relay opcional: un servidor Node en tu red local transpila "
                      "JavaScript moderno y reescribe HTML/CSS antes de enviarlo al iPad.\n"
+                     "· Modo Remoto opcional: un Chrome moderno en tu PC renderiza las webs "
+                     "actuales y el iPad recibe la imagen y envía toques y texto. Sirve para "
+                     "webs con JavaScript moderno, módulos ES o TLS que iOS 9 ya no entiende.\n"
                      "· Intercepción de descargas y guardado en /var/mobile/Media.\n\n"
                 font:[IBTheme fontOfSize:14.0]
                color:[IBTheme secondaryText]
@@ -118,11 +121,13 @@
                   to:text];
     [self appendText:@"iOS 9 trae el WebKit de 2015. Ningún navegador de la App Store "
                      "puede cambiar eso, y compilar un motor nuevo para armv7 no es viable. "
-                     "IBrowse reduce los fallos con polyfills y, si lo activas, con el relay. "
-                     "Aun así habrá webs que no funcionen: vídeo moderno, WebGL pesado, "
-                     "WebAssembly o cifrados TLS que iOS 9 ya no negocia.\n\n"
-                     "El Modo Relay ve el tráfico que pasa por él. Úsalo solo en una red "
-                     "de confianza y nunca con banca o contraseñas si no controlas el servidor.\n\n"
+                     "IBrowse reduce los fallos con polyfills y, si lo activas, con el relay "
+                     "o con el Modo Remoto. El Modo Remoto depende de que el PC esté encendido "
+                     "y en la misma red WiFi; el vídeo con DRM o protegido puede no reproducirse "
+                     "y el desplazamiento es menos fluido que en un navegador nativo.\n\n"
+                     "El Modo Relay y el Modo Remoto ven el tráfico que pasa por ellos. Úsalos "
+                     "solo en una red de confianza y nunca con banca o contraseñas si no "
+                     "controlas el servidor.\n\n"
                 font:[IBTheme fontOfSize:14.0]
                color:[IBTheme secondaryText]
              spacing:14.0

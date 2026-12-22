@@ -25,6 +25,8 @@ IBrowse_FILES = \
 	IBHistoryStore.m \
 	IBBookmarkStore.m \
 	IBWebTab.m \
+	IBRemoteSession.m \
+	IBRemoteView.m \
 	IBContentBlocker.m \
 	IBDownloadManager.m \
 	IBTabChipView.m \
@@ -36,7 +38,7 @@ IBrowse_FILES = \
 	IBSettingsViewController.m \
 	IBAboutViewController.m
 
-IBrowse_FRAMEWORKS = UIKit Foundation WebKit CoreGraphics QuartzCore
+IBrowse_FRAMEWORKS = UIKit Foundation WebKit CoreGraphics QuartzCore CFNetwork
 IBrowse_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-parameter
 IBrowse_RESOURCE_DIRS = Resources
 IBrowse_LDFLAGS = -Wl,-dead_strip

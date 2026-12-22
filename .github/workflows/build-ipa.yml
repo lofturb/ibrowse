@@ -32,6 +32,12 @@ jobs:
           python3 tools/comprobar_fuentes.py
           python3 tools/verificar_recursos.py
 
+      # El servidor remoto necesita Node 18+ (fetch, node:assert, etc.).
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Dependencias del sistema
         run: |
           sudo apt-get update
@@ -50,6 +56,31 @@ jobs:
           done
           python3 tools/extraer_js_inline.py > /tmp/start-inline.js
           node --check /tmp/start-inline.js
+          for archivo in remote/*.js remote/test/*.js; do
+            echo "  node --check $archivo"
+            node --check "$archivo"
+          done
+
+      # Prueba real del servidor remoto con Chrome headless contra un sitio
+      # local: no usa el iPad ni Internet.
+      - name: Probar el servidor remoto (IBRP + Chrome headless)
+        env:
+          REMOTE_NO_SANDBOX: '1'
+        run: |
+          set -euo pipefail
+          cd remote
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          echo "Chrome detectado: $(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || echo 'ninguno')"
+          node test/smoke.js
+
+      - name: Guardar capturas de la prueba remota
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-smoke-frames
+          path: remote/test/out
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Cachear Theos (toolchain + SDK)
         uses: actions/cache@v4
