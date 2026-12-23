@@ -745,7 +745,7 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
         [self selfTestLater:8.0 step:1];
     } else if (step == 1) {
         [self selfTestEval:
-            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"deepseek\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';document.getElementById('btn-send').click();return s+' | envio deepseek';})()"
+            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"deepseek\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';var ev=document.createEvent('Event');ev.initEvent('input',true,true);inp.dispatchEvent(ev);document.getElementById('btn-send').click();return s+' | envio deepseek';})()"
             label:@"guardar deepseek"];
         [self selfTestLater:8.0 step:2];
     } else if (step == 2) {
@@ -755,7 +755,7 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
         [self selfTestLater:8.0 step:3];
     } else if (step == 3) {
         [self selfTestEval:
-            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"gemini\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';document.getElementById('btn-send').click();return s+' | envio gemini';})()"
+            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"gemini\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';var ev=document.createEvent('Event');ev.initEvent('input',true,true);inp.dispatchEvent(ev);document.getElementById('btn-send').click();return s+' | envio gemini';})()"
             label:@"guardar gemini"];
         [self selfTestLater:8.0 step:4];
     } else if (step == 4) {
