@@ -7,6 +7,7 @@ static NSString *const IBAIUserAgent = @"IBrowse/2.1 (iOS 9; iPad)";
 
 @interface IBAIClient () <NSURLSessionDataDelegate>
 
+@property (nonatomic, assign, readwrite, getter=isStreaming) BOOL streaming;
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) NSURLSessionDataTask *task;
 @property (nonatomic, copy) NSString *provider;
