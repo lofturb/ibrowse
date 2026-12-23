@@ -1,8 +1,7 @@
 #import "IBAIClient.h"
 
-static NSString *const IBDeepSeekEndpoint = @"https://api.deepseek.com/chat/completions";
-static NSString *const IBDeepSeekModelsEndpoint = @"https://api.deepseek.com/models";
-static NSString *const IBGeminiEndpointBase = @"https://generativelanguage.googleapis.com/v1beta/models";
+static NSString *const IBDeepSeekDefaultBase = @"https://api.deepseek.com";
+static NSString *const IBGeminiDefaultBase = @"https://generativelanguage.googleapis.com/v1beta/models";
 static NSString *const IBAIUserAgent = @"IBrowse/2.1 (iOS 9; iPad)";
 
 @interface IBAIClient () <NSURLSessionDataDelegate>
@@ -43,6 +42,28 @@ static NSString *const IBAIUserAgent = @"IBrowse/2.1 (iOS 9; iPad)";
 
 + (NSString *)userAgent {
     return IBAIUserAgent;
+}
+
+/* Las URLs de prueba solo se aceptan con -IBAISelfTest; en uso normal
+   siempre se habla con los dominios oficiales de DeepSeek y Gemini. */
++ (NSString *)selfTestBaseForKey:(NSString *)key {
+    if (![[[NSProcessInfo processInfo] arguments] containsObject:@"-IBAISelfTest"]) { return nil; }
+    id raw = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+    if (![raw isKindOfClass:[NSString class]]) { return nil; }
+    NSString *value = [(NSString *)raw stringByTrimmingCharactersInSet:
+                       [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *lower = [value lowercaseString];
+    if (![lower hasPrefix:@"http://"] && ![lower hasPrefix:@"https://"]) { return nil; }
+    while ([value hasSuffix:@"/"]) { value = [value substringToIndex:value.length - 1]; }
+    return value.length > 0 ? value : nil;
+}
+
++ (NSString *)deepSeekBase {
+    return [self selfTestBaseForKey:@"IBAITestDeepSeekBase"] ?: IBDeepSeekDefaultBase;
+}
+
++ (NSString *)geminiBase {
+    return [self selfTestBaseForKey:@"IBAITestGeminiBase"] ?: IBGeminiDefaultBase;
 }
 
 + (NSURLSessionConfiguration *)ephemeralConfiguration {
@@ -320,14 +341,14 @@ static NSString *const IBAIUserAgent = @"IBrowse/2.1 (iOS 9; iPad)";
     NSURL *url = nil;
     NSMutableDictionary *payload = [NSMutableDictionary dictionary];
     if (isDeepSeek) {
-        url = [NSURL URLWithString:IBDeepSeekEndpoint];
+        url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/chat/completions", [[self class] deepSeekBase]]];
         payload[@"model"] = model;
         payload[@"messages"] = normalized;
         payload[@"stream"] = @YES;
     } else {
         NSString *encoded = [[self class] encodedModelName:model];
         NSString *string = [NSString stringWithFormat:@"%@/%@:streamGenerateContent?alt=sse",
-                            IBGeminiEndpointBase, encoded];
+                            [[self class] geminiBase], encoded];
         url = [NSURL URLWithString:string];
         NSMutableArray *contents = [NSMutableArray array];
         for (NSDictionary *message in normalized) {
@@ -729,9 +750,9 @@ didCompleteWithError:(NSError *)error {
 
     NSURL *url = nil;
     if (isDeepSeek) {
-        url = [NSURL URLWithString:IBDeepSeekModelsEndpoint];
+        url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/models", [[self class] deepSeekBase]]];
     } else {
-        url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?pageSize=200", IBGeminiEndpointBase]];
+        url = [NSURL URLWithString:[NSString stringWithFormat:@"%@?pageSize=200", [[self class] geminiBase]]];
     }
     if (!url) {
         finish(@[], @"No se pudo preparar la dirección del proveedor.");

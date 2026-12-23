@@ -44,6 +44,10 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
 @property (nonatomic, strong) NSMutableString *pendingDeltaReasoning;
 @property (nonatomic, assign) BOOL deltaFlushScheduled;
 
+@property (nonatomic, assign) BOOL selftestHistoryWrites;
+@property (nonatomic, strong) NSData *selftestHistoryBackup;
+@property (nonatomic, assign) BOOL selftestHistoryHadFile;
+
 @end
 
 @implementation IBAIChatViewController
@@ -326,8 +330,7 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
 }
 
 - (void)handleSaveHistory:(NSDictionary *)body {
-    if ([self isSelfTestActive]) {
-        /* La prueba automática no debe tocar el historial del usuario. */
+    if ([self isSelfTestActive] && !self.selftestHistoryWrites) {
         [self injectEvent:@{@"type": @"saved", @"ok": @YES}];
         return;
     }
@@ -729,7 +732,13 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
 }
 
 - (void)selfTestStart {
-    NSLog(@"[IBrowse] IA SELFTEST inicio");
+    NSString *path = [self historyPath];
+    self.selftestHistoryBackup = [NSData dataWithContentsOfFile:path options:0 error:NULL];
+    self.selftestHistoryHadFile = (self.selftestHistoryBackup != nil);
+    self.selftestHistoryWrites = YES;
+    NSLog(@"[IBrowse] IA SELFTEST inicio (historial respaldado: %@, %lu bytes)",
+          self.selftestHistoryHadFile ? @"si" : @"no",
+          (unsigned long)self.selftestHistoryBackup.length);
     [self selfTestLater:1.5 step:0];
 }
 
@@ -775,6 +784,35 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
         BOOL ds = [IBAIKeyStore hasKeyForProvider:@"deepseek"];
         BOOL gm = [IBAIKeyStore hasKeyForProvider:@"gemini"];
         NSLog(@"[IBrowse] IA SELFTEST llavero tras limpiar: deepseek=%d gemini=%d", ds, gm);
+        [self selfTestLater:1.5 step:7];
+    } else if (step == 7) {
+        NSString *path = [self historyPath];
+        NSData *saved = [NSData dataWithContentsOfFile:path options:0 error:NULL];
+        id parsed = saved ? [NSJSONSerialization JSONObjectWithData:saved options:0 error:NULL] : nil;
+        NSArray *convs = [parsed isKindOfClass:[NSDictionary class]] ? parsed[@"conversations"] : nil;
+        NSString *prov = [parsed isKindOfClass:[NSDictionary class]] ? parsed[@"activeProvider"] : nil;
+        NSLog(@"[IBrowse] IA SELFTEST historial en disco: bytes=%lu conversaciones=%lu proveedor=%@",
+              (unsigned long)saved.length,
+              [convs isKindOfClass:[NSArray class]] ? (unsigned long)convs.count : 0UL,
+              [prov isKindOfClass:[NSString class]] ? prov : @"?");
+        [self selfTestEval:
+            @"(function(){var b=document.getElementById('btn-history');if(b){b.click();}var l=document.getElementById('history-list');var s='panel historial='+(l?l.textContent.replace(/\\s+/g,' ').slice(0,260):'vacio');var c=document.querySelector('#history-overlay .sheet-close');if(c){c.click();}return s;})()"
+            label:@"historial visible"];
+
+        self.selftestHistoryWrites = NO;
+        NSString *oldPath = [self historyPath];
+        BOOL restored = NO;
+        NSError *restoreError = nil;
+        if (self.selftestHistoryHadFile) {
+            restored = [self.selftestHistoryBackup writeToFile:oldPath
+                                                      options:NSDataWritingAtomic
+                                                        error:&restoreError];
+        } else {
+            restored = [[NSFileManager defaultManager] removeItemAtPath:oldPath error:NULL] ||
+                       ![[NSFileManager defaultManager] fileExistsAtPath:oldPath];
+        }
+        NSLog(@"[IBrowse] IA SELFTEST historial restaurado=%d%@%@", restored,
+              restoreError ? @" error=" : @"", restoreError ? restoreError.localizedDescription : @"");
         NSLog(@"[IBrowse] IA SELFTEST fin");
     }
 }
