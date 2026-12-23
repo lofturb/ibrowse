@@ -139,6 +139,8 @@ iPad llama directamente a `api.deepseek.com` o
    botón de copiar y enlaces que se abren en una pestaña nueva de IBrowse.
 4. **Historial** guarda las conversaciones en el propio iPad y permite abrirlas o
    borrarlas.
+5. También se puede abrir con el enlace `ibrowse://ai` (o `ibrowse://assistant`)
+   y, para pruebas automatizadas, lanzando la app con el argumento `-IBOpenAI`.
 
 Límites y avisos:
 

@@ -26,6 +26,16 @@
                                              selector:@selector(saveSessionFromNotification:)
                                                  name:UIApplicationWillTerminateNotification
                                                object:nil];
+
+    /* Gancho de pruebas: permite abrir el asistente al lanzar la app con
+       `-IBOpenAI` (por ejemplo desde pymobiledevice3/idevicedebug). */
+    if ([[NSProcessInfo processInfo].arguments containsObject:@"-IBOpenAI"]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf.browser showAIAssistant];
+        });
+    }
     return YES;
 }
 
@@ -41,6 +51,17 @@
             openURL:(NSURL *)url
             options:(NSDictionary *)options {
     if ([[url.scheme lowercaseString] isEqualToString:@"ibrowse"]) {
+        /* Enlace directo al asistente: ibrowse://ai o ibrowse://assistant */
+        NSString *host = [url.host lowercaseString];
+        NSString *path = [url.path lowercaseString];
+        if ([host isEqualToString:@"ai"] || [host isEqualToString:@"assistant"] ||
+            [path isEqualToString:@"/ai"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self.browser showAIAssistant];
+            });
+            return YES;
+        }
+
         NSString *value = nil;
 
         NSURLComponents *components = [NSURLComponents componentsWithURL:url
