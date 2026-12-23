@@ -2102,7 +2102,8 @@
         initialized = true;
         safeLog('init ok (' + state.conversations.length + ' conversaciones, ' +
             (hasKey.deepseek ? 'DeepSeek' : 'sin DeepSeek') + ', ' +
-            (hasKey.gemini ? 'Gemini' : 'sin Gemini') + ')');
+            (hasKey.gemini ? 'Gemini' : 'sin Gemini') + ', proveedor=' + state.activeProvider +
+            ', historial=' + (hist ? 'si' : 'no') + ')');
         if (hasKey[state.activeProvider]) { requestModels(state.activeProvider); }
     }
 

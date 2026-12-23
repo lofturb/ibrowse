@@ -319,9 +319,18 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
     NSString *json = [self jsonStringForObject:init];
     NSString *script = [NSString stringWithFormat:@"window.__ibAIInit && window.__ibAIInit(%@);", json];
     [self.webView evaluateJavaScript:script completionHandler:nil];
+
+    if ([self isSelfTestActive]) {
+        [self selfTestStart];
+    }
 }
 
 - (void)handleSaveHistory:(NSDictionary *)body {
+    if ([self isSelfTestActive]) {
+        /* La prueba automática no debe tocar el historial del usuario. */
+        [self injectEvent:@{@"type": @"saved", @"ok": @YES}];
+        return;
+    }
     id state = body[@"state"];
     if (![state isKindOfClass:[NSDictionary class]]) {
         [self injectEvent:@{@"type": @"saved", @"ok": @NO, @"message": @"Historial no válido."}];
@@ -576,7 +585,8 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
             @"message": errorMessage.length ? errorMessage :
                 (models.count ? @"" : @"No se encontraron modelos compatibles.")
         }];
-        NSLog(@"[IBrowse] IA: modelos de %@ -> %lu", provider, (unsigned long)models.count);
+        NSLog(@"[IBrowse] IA: modelos de %@ -> %lu%@%@", provider, (unsigned long)models.count,
+              errorMessage.length ? @" error=" : @"", errorMessage.length ? errorMessage : @"");
     }];
 }
 
@@ -687,6 +697,86 @@ static NSString *const IBAIHistoryFileName = @"ai-chats.json";
     didFailNavigation:(WKNavigation *)navigation
             withError:(NSError *)error {
     NSLog(@"[IBrowse] IA: fallo de navegación en ai.html: %@", error.localizedDescription);
+}
+
+#pragma mark - Prueba automática en dispositivo (-IBAISelfTest)
+
+/* Solo se ejecuta si la app se lanza con -IBAISelfTest (además de -IBOpenAI
+   para abrir el asistente). Recorre la interfaz real con claves de prueba no
+   válidas para comprobar el Llavero, el puente JS/nativo y la conexión
+   TLS/HTTP con ambos proveedores, sin tocar el historial del usuario. */
+
+- (BOOL)isSelfTestActive {
+    return [[[NSProcessInfo processInfo] arguments] containsObject:@"-IBAISelfTest"];
+}
+
+- (void)selfTestEval:(NSString *)js label:(NSString *)label {
+    [self.webView evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
+        if (error) {
+            NSLog(@"[IBrowse] IA SELFTEST %@ ERROR: %@", label, error.localizedDescription);
+        } else {
+            NSLog(@"[IBrowse] IA SELFTEST %@: %@", label, result ?: @"(nil)");
+        }
+    }];
+}
+
+- (void)selfTestLater:(NSTimeInterval)delay step:(NSInteger)step {
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf selfTestRunStep:step];
+    });
+}
+
+- (void)selfTestStart {
+    NSLog(@"[IBrowse] IA SELFTEST inicio");
+    [self selfTestLater:1.5 step:0];
+}
+
+- (void)selfTestRunStep:(NSInteger)step {
+    if (![self isSelfTestActive] || self.closing) { return; }
+    if (step == 0) {
+        [self selfTestEval:
+            @"(function(){var a=document.querySelector('#provider-seg .seg-btn.active');var m=document.getElementById('model-select');var k=document.getElementById('key-dot');var b=document.getElementById('key-banner');return 'proveedor='+(a?a.textContent:'?')+' modelo='+(m?m.value:'?')+' keyDot='+(k?k.className:'?')+' banner='+(b&&!b.hidden?b.textContent.replace(/\\s+/g,' '):'oculto');})()"
+            label:@"estado inicial"];
+        [self selfTestEval:
+            @"(function(){document.getElementById('btn-key').click();var t=document.querySelector('#key-provider-seg [data-key-provider=\"deepseek\"]');if(t){t.click();}document.getElementById('key-input').value='sk-0000000000000000000000000000000000000000';document.getElementById('key-save').click();return 'setKey deepseek invalida';})()"
+            label:@"accion 1"];
+        [self selfTestLater:8.0 step:1];
+    } else if (step == 1) {
+        [self selfTestEval:
+            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"deepseek\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';document.getElementById('btn-send').click();return s+' | envio deepseek';})()"
+            label:@"guardar deepseek"];
+        [self selfTestLater:8.0 step:2];
+    } else if (step == 2) {
+        [self selfTestEval:
+            @"(function(){var m=document.getElementById('messages-inner');var s='mensajes='+m.textContent.replace(/\\s+/g,' ').slice(0,320);var seg=document.querySelector('#provider-seg [data-provider=\"gemini\"]');if(seg){seg.click();}document.getElementById('btn-key').click();var t=document.querySelector('#key-provider-seg [data-key-provider=\"gemini\"]');if(t){t.click();}document.getElementById('key-input').value='AIzaSyIBrowsePruebaClaveInvalida00000000000';document.getElementById('key-save').click();return s+' | setKey gemini invalida';})()"
+            label:@"envio deepseek"];
+        [self selfTestLater:8.0 step:3];
+    } else if (step == 3) {
+        [self selfTestEval:
+            @"(function(){var ks=document.getElementById('key-status');var toast=document.getElementById('toast');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'')+' | toast='+(toast?toast.textContent.replace(/\\s+/g,' ').slice(0,140):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}var seg=document.querySelector('#provider-seg [data-provider=\"gemini\"]');if(seg){seg.click();}var nb=document.getElementById('btn-new');if(nb){nb.click();}var inp=document.getElementById('input');inp.value='Hola';document.getElementById('btn-send').click();return s+' | envio gemini';})()"
+            label:@"guardar gemini"];
+        [self selfTestLater:8.0 step:4];
+    } else if (step == 4) {
+        [self selfTestEval:
+            @"(function(){var m=document.getElementById('messages-inner');var s='mensajes='+m.textContent.replace(/\\s+/g,' ').slice(0,320);document.getElementById('btn-key').click();var t=document.querySelector('#key-provider-seg [data-key-provider=\"gemini\"]');if(t){t.click();}var del=document.getElementById('key-delete');del.click();del.click();return s+' | borrar gemini';})()"
+            label:@"envio gemini"];
+        [self selfTestLater:3.0 step:5];
+    } else if (step == 5) {
+        [self selfTestEval:
+            @"(function(){var ks=document.getElementById('key-status');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'');var t=document.querySelector('#key-provider-seg [data-key-provider=\"deepseek\"]');if(t){t.click();}var del=document.getElementById('key-delete');del.click();del.click();return s+' | borrar deepseek';})()"
+            label:@"borrar gemini"];
+        [self selfTestLater:3.0 step:6];
+    } else if (step == 6) {
+        [self selfTestEval:
+            @"(function(){var ks=document.getElementById('key-status');var s='keyStatus='+(ks?ks.textContent.replace(/\\s+/g,' '):'');var c=document.querySelector('#key-overlay .sheet-close');if(c){c.click();}return s+' | fin';})()"
+            label:@"borrar deepseek"];
+        BOOL ds = [IBAIKeyStore hasKeyForProvider:@"deepseek"];
+        BOOL gm = [IBAIKeyStore hasKeyForProvider:@"gemini"];
+        NSLog(@"[IBrowse] IA SELFTEST llavero tras limpiar: deepseek=%d gemini=%d", ds, gm);
+        NSLog(@"[IBrowse] IA SELFTEST fin");
+    }
 }
 
 @end
