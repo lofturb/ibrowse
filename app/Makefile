@@ -35,10 +35,13 @@ IBrowse_FILES = \
 	IBListViewController.m \
 	IBDownloadsViewController.m \
 	IBReaderViewController.m \
+	IBAIKeyStore.m \
+	IBAIClient.m \
+	IBAIChatViewController.m \
 	IBSettingsViewController.m \
 	IBAboutViewController.m
 
-IBrowse_FRAMEWORKS = UIKit Foundation WebKit CoreGraphics QuartzCore CFNetwork
+IBrowse_FRAMEWORKS = UIKit Foundation WebKit CoreGraphics QuartzCore CFNetwork Security
 IBrowse_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-parameter
 IBrowse_RESOURCE_DIRS = Resources
 IBrowse_LDFLAGS = -Wl,-dead_strip

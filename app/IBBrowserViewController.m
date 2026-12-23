@@ -12,6 +12,7 @@
 #import "IBListViewController.h"
 #import "IBDownloadsViewController.h"
 #import "IBReaderViewController.h"
+#import "IBAIChatViewController.h"
 #import "IBSettingsViewController.h"
 #import "IBAboutViewController.h"
 #import "AppDelegate.h"
@@ -778,6 +779,12 @@ static const CGFloat IBKButtonWidth = 42.0;
         [weakSelf showDownloads];
     }]];
 
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Asistente IA"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        [weakSelf showAIAssistant];
+    }]];
+
     IBWebTab *tab = [self currentTab];
     if (tab.currentURL && [IBURLNormalizer isHTTPURL:tab.currentURL]) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"Modo lector"
@@ -943,6 +950,20 @@ static const CGFloat IBKButtonWidth = 42.0;
         reader.modalTransitionStyle = UIModalTransitionStyleCoverVertical;
         [weakSelf presentViewController:reader animated:YES completion:nil];
     }];
+}
+
+- (void)showAIAssistant {
+    if (self.presentedViewController) { return; }
+    __weak typeof(self) weakSelf = self;
+    IBAIChatViewController *assistant = [[IBAIChatViewController alloc] init];
+    assistant.onOpenURL = ^(NSURL *url) {
+        [weakSelf dismissViewControllerAnimated:YES completion:^{
+            [weakSelf openURLInNewTab:url];
+        }];
+    };
+    assistant.modalPresentationStyle = UIModalPresentationFullScreen;
+    assistant.modalTransitionStyle = UIModalTransitionStyleCoverVertical;
+    [self presentViewController:assistant animated:YES completion:nil];
 }
 
 #pragma mark - Ajustes y privacidad
@@ -1241,6 +1262,10 @@ static const CGFloat IBKButtonWidth = 42.0;
 
 - (void)webTabDidRequestFocusAddress:(IBWebTab *)tab {
     [self focusAddressField];
+}
+
+- (void)webTabDidRequestAIAssistant:(IBWebTab *)tab {
+    [self showAIAssistant];
 }
 
 #pragma mark - Modo remoto (sesión y mensajes)

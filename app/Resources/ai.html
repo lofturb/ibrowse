@@ -1,0 +1,2169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="format-detection" content="telephone=no">
+<title>Asistente IA · IBrowse</title>
+<style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        overflow: hidden; background: #eef2f8;
+        font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+        color: #141821;
+        -webkit-text-size-adjust: 100%;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    button, select, textarea { font-family: inherit; }
+    button { cursor: pointer; }
+    button[disabled], select[disabled] { opacity: .45; }
+    #app {
+        position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+        display: -webkit-flex; display: flex;
+        -webkit-flex-direction: column; flex-direction: column;
+        overflow: hidden;
+        background: #eef2f8;
+    }
+
+    /* Cabecera */
+    #topbar {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        background: #f7f8fb;
+        border-bottom: 1px solid #d6dbe5;
+        padding: 7px 10px;
+        min-height: 48px;
+    }
+    .seg {
+        display: -webkit-inline-flex; display: inline-flex;
+        -webkit-align-items: center; align-items: center;
+        background: #e4e9f2; border-radius: 9px; padding: 2px;
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+    }
+    .seg-btn {
+        -webkit-appearance: none; appearance: none;
+        border: 0; background: transparent; color: #5f6777;
+        font-size: 13px; font-weight: 600;
+        height: 30px; line-height: 30px; padding: 0 11px;
+        border-radius: 7px; white-space: nowrap;
+    }
+    .seg-btn.active {
+        background: #ffffff; color: #141821;
+        box-shadow: 0 1px 3px rgba(20,24,33,.16);
+    }
+    #model-select {
+        -webkit-appearance: none; appearance: none;
+        -webkit-flex: 1 1 auto; flex: 1 1 auto;
+        min-width: 84px; max-width: 230px;
+        height: 34px; margin: 0 8px;
+        padding: 0 24px 0 9px;
+        border: 1px solid #cfd5e0; border-radius: 8px;
+        background-color: #ffffff;
+        background-image: -webkit-linear-gradient(45deg, transparent 50%, #6a7385 50%), -webkit-linear-gradient(135deg, #6a7385 50%, transparent 50%);
+        background-image: linear-gradient(45deg, transparent 50%, #6a7385 50%), linear-gradient(135deg, #6a7385 50%, transparent 50%);
+        background-position: right 11px center, right 7px center;
+        background-size: 4px 4px, 4px 4px;
+        background-repeat: no-repeat;
+        color: #141821; font-size: 13px; font-weight: 500;
+    }
+    .top-actions {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+    }
+    .tbtn {
+        -webkit-appearance: none; appearance: none;
+        height: 34px; padding: 0 10px; margin-left: 6px;
+        border: 1px solid #cfd5e0; border-radius: 8px;
+        background: #ffffff; color: #1b68f2;
+        font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .tbtn:active { background: #eaf1ff; }
+    .key-dot {
+        display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+        background: #d97706; margin-left: 4px; vertical-align: 1px;
+    }
+    .key-dot.ok { background: #1f9d6b; }
+
+    /* Aviso de clave */
+    #key-banner {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        background: #fff7e6; border-bottom: 1px solid #f0d49b;
+        color: #6b4b12; padding: 8px 12px;
+        font-size: 12.5px; line-height: 1.35;
+    }
+    #key-banner-text { -webkit-flex: 1 1 auto; flex: 1 1 auto; padding-right: 10px; }
+    #key-banner-btn {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        -webkit-appearance: none; appearance: none;
+        border: 1px solid #e0b45e; border-radius: 8px;
+        background: #ffffff; color: #7a4d06;
+        font-size: 12.5px; font-weight: 700; padding: 6px 11px;
+    }
+
+    /* Mensajes */
+    #messages {
+        -webkit-flex: 1 1 0%; flex: 1 1 0%;
+        min-height: 0; overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 16px 12px 10px;
+    }
+    .messages-inner { max-width: 840px; margin: 0 auto; }
+    .msg {
+        display: -webkit-flex; display: flex;
+        -webkit-flex-direction: column; flex-direction: column;
+        margin-bottom: 16px;
+        -webkit-user-select: text; user-select: text;
+    }
+    .msg.user { -webkit-align-items: flex-end; align-items: flex-end; }
+    .msg.assistant { -webkit-align-items: flex-start; align-items: flex-start; }
+    .msg .meta {
+        font-size: 11px; line-height: 1.3; font-weight: 600;
+        color: #8f97a6; margin: 0 5px 4px; letter-spacing: .2px;
+    }
+    .msg .meta .prov.deepseek { color: #1b68f2; }
+    .msg .meta .prov.gemini { color: #7c3aed; }
+    .msg .bubble {
+        max-width: 88%;
+        font-size: 15px; line-height: 1.56;
+        word-wrap: break-word; overflow-wrap: break-word;
+    }
+    .msg.user .bubble {
+        max-width: 80%;
+        background: #1b68f2; color: #ffffff;
+        border-radius: 16px 16px 4px 16px;
+        padding: 10px 14px;
+        white-space: pre-wrap;
+        box-shadow: 0 2px 6px rgba(27,104,242,.18);
+    }
+    .msg.assistant .bubble {
+        width: 100%; max-width: 100%;
+        background: #ffffff;
+        border: 1px solid #dde3ed;
+        border-radius: 4px 16px 16px 16px;
+        padding: 12px 14px;
+        box-shadow: 0 1px 3px rgba(20,24,33,.05);
+    }
+    .msg.assistant.has-error .bubble { border-color: #efc4ca; }
+
+    .reason {
+        margin: 0 0 10px; border: 1px solid #e1e7f0;
+        background: #f7f9fc; border-radius: 10px; overflow: hidden;
+    }
+    .reason-toggle {
+        -webkit-appearance: none; appearance: none;
+        display: block; width: 100%; text-align: left;
+        border: 0; background: transparent; color: #5f6b80;
+        font-size: 12.5px; font-weight: 600;
+        padding: 8px 10px; line-height: 1.3;
+    }
+    .reason-toggle .chev {
+        display: inline-block; width: 14px;
+        -webkit-transition: -webkit-transform .15s ease;
+        transition: transform .15s ease;
+    }
+    .reason.open .reason-toggle .chev {
+        -webkit-transform: rotate(90deg); transform: rotate(90deg);
+    }
+    .reason-len { font-weight: 400; color: #9aa3b2; font-size: 11px; }
+    .reason-body {
+        display: none; padding: 0 10px 10px;
+        color: #5c6678; font-size: 13px; line-height: 1.5;
+        white-space: pre-wrap; word-wrap: break-word;
+        max-height: 230px; overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        -webkit-user-select: text; user-select: text;
+    }
+    .reason.open .reason-body { display: block; }
+
+    .md { word-wrap: break-word; overflow-wrap: break-word; }
+    .md p { margin: 0 0 10px; }
+    .md p:last-child { margin-bottom: 0; }
+    .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+        margin: 14px 0 8px; line-height: 1.25; color: #141821; font-weight: 700;
+    }
+    .md h1:first-child, .md h2:first-child, .md h3:first-child { margin-top: 0; }
+    .md h1 { font-size: 21px; }
+    .md h2 { font-size: 19px; }
+    .md h3 { font-size: 17px; }
+    .md h4, .md h5, .md h6 { font-size: 15.5px; }
+    .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+    .md li { margin: 3px 0; }
+    .md blockquote {
+        margin: 0 0 10px; padding: 6px 12px;
+        border-left: 3px solid #c7d5ee; background: #f7f9fc;
+        color: #4a5568; border-radius: 0 6px 6px 0;
+    }
+    .md hr { border: 0; border-top: 1px solid #e3e8f0; margin: 14px 0; }
+    .md a { color: #1b68f2; text-decoration: underline; word-break: break-all; }
+    .md code.inl {
+        background: #eef2f8; color: #b4234f;
+        padding: 1px 5px; border-radius: 5px;
+        font-family: Menlo, Monaco, "Courier New", monospace;
+        font-size: 12.5px; word-break: break-word;
+    }
+    .md del { color: #8f97a6; }
+    .md .muted { color: #8f97a6; font-style: italic; margin: 0; }
+    .codeblock {
+        margin: 10px 0; border-radius: 10px; overflow: hidden;
+        background: #0f172a; color: #e5edf9; text-align: left;
+    }
+    .code-head {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        -webkit-justify-content: space-between; justify-content: space-between;
+        background: #1e293b; color: #a9b8d0;
+        padding: 5px 8px 5px 12px;
+        font-size: 11px; font-weight: 600; letter-spacing: .3px;
+    }
+    .code-lang { text-transform: lowercase; }
+    .code-copy {
+        -webkit-appearance: none; appearance: none;
+        border: 0; background: transparent; color: #9fc3ff;
+        font-size: 12px; font-weight: 600; padding: 4px 7px;
+    }
+    .codeblock pre {
+        margin: 0; padding: 12px 14px;
+        overflow-x: auto; -webkit-overflow-scrolling: touch;
+        font-family: Menlo, Monaco, "Courier New", monospace;
+        font-size: 12.5px; line-height: 1.5;
+        white-space: pre; color: #e5edf9;
+    }
+    .codeblock code { font-family: inherit; background: none; padding: 0; color: inherit; }
+    .cursor {
+        display: inline-block; width: 7px; height: 15px;
+        margin-left: 2px; vertical-align: -2px;
+        background: #1b68f2; border-radius: 1px;
+        -webkit-animation: blink 1s steps(2, start) infinite;
+        animation: blink 1s steps(2, start) infinite;
+    }
+    @-webkit-keyframes blink { to { visibility: hidden; } }
+    @keyframes blink { to { visibility: hidden; } }
+
+    .msg-note {
+        display: none; margin-top: 9px; padding: 7px 10px;
+        background: #fff7e6; border: 1px solid #f0d49b; border-radius: 8px;
+        color: #6b4b12; font-size: 12.5px; line-height: 1.4;
+    }
+    .msg-error {
+        display: none; margin-top: 9px; padding: 8px 10px;
+        background: #fdf0f1; border: 1px solid #efc4ca; border-radius: 8px;
+        color: #9b1c2b; font-size: 13px; line-height: 1.42;
+        -webkit-user-select: text; user-select: text;
+    }
+    .msg-actions {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        -webkit-justify-content: flex-end; justify-content: flex-end;
+        margin-top: 9px; padding-top: 7px;
+        border-top: 1px solid #eef1f6;
+    }
+    .msg-btn {
+        -webkit-appearance: none; appearance: none;
+        border: 0; background: transparent; color: #1b68f2;
+        font-size: 12.5px; font-weight: 600;
+        padding: 5px 8px; margin-left: 4px; border-radius: 6px;
+    }
+    .msg-btn.retry { color: #5f6777; }
+    .msg-btn:active { background: #eef4ff; }
+
+    /* Bienvenida */
+    .welcome { text-align: center; padding: 26px 12px 28px; -webkit-user-select: none; user-select: none; }
+    .welcome-logo {
+        width: 64px; height: 64px; margin: 0 auto 13px;
+        border-radius: 18px; line-height: 64px;
+        color: #ffffff; font-size: 24px; font-weight: 700; letter-spacing: -1px;
+        background: #1b68f2;
+        background: -webkit-linear-gradient(135deg, #1b68f2 0%, #6d46e8 100%);
+        background: linear-gradient(135deg, #1b68f2 0%, #6d46e8 100%);
+        box-shadow: 0 10px 24px rgba(54,80,220,.28);
+    }
+    .welcome h2 { margin: 0 0 7px; font-size: 22px; line-height: 1.2; color: #141821; letter-spacing: -.3px; }
+    .welcome p { margin: 0 auto; max-width: 470px; font-size: 14px; line-height: 1.48; color: #5f6777; }
+    .suggestions {
+        display: -webkit-flex; display: flex;
+        -webkit-flex-wrap: wrap; flex-wrap: wrap;
+        -webkit-justify-content: center; justify-content: center;
+        margin: 20px -5px 0;
+    }
+    .sugg {
+        -webkit-appearance: none; appearance: none;
+        display: block; width: 46%; max-width: 350px; min-width: 220px;
+        margin: 5px; padding: 10px 12px;
+        background: #ffffff; border: 1px solid #d6dbe5; border-radius: 12px;
+        color: #2b3445; font-size: 13.5px; line-height: 1.38; text-align: left;
+        box-shadow: 0 1px 2px rgba(20,24,33,.04);
+    }
+    .sugg:active { background: #eef4ff; border-color: #b9cdf6; }
+    .sugg b { display: block; color: #1b68f2; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 3px; }
+
+    /* Compositor */
+    #composer {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        background: #f7f8fb; border-top: 1px solid #d6dbe5;
+        padding: 8px 10px 5px;
+    }
+    .composer-inner {
+        max-width: 840px; margin: 0 auto;
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: flex-end; align-items: flex-end;
+    }
+    #input {
+        -webkit-appearance: none; appearance: none;
+        -webkit-flex: 1 1 auto; flex: 1 1 auto;
+        min-width: 0; height: 38px; max-height: 132px;
+        margin: 0; padding: 8px 14px;
+        border: 1px solid #cfd5e0; border-radius: 19px;
+        background: #ffffff; color: #141821;
+        font-size: 15px; line-height: 1.45;
+        resize: none; outline: none; overflow-y: hidden;
+        -webkit-user-select: text; user-select: text;
+    }
+    #input:focus { border-color: #1b68f2; box-shadow: 0 0 0 2px rgba(27,104,242,.12); }
+    #input::-webkit-input-placeholder { color: #9aa2b1; }
+    .send-btn, .stop-btn {
+        -webkit-appearance: none; appearance: none;
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        height: 38px; min-width: 72px; margin-left: 8px; padding: 0 15px;
+        border-radius: 19px; border: 1px solid transparent;
+        font-size: 14px; font-weight: 700; white-space: nowrap;
+    }
+    .send-btn { background: #1b68f2; color: #ffffff; }
+    .send-btn:active { background: #1457d0; }
+    .stop-btn { background: #ffffff; color: #c42b38; border-color: #e6b8bf; }
+    .stop-btn:active { background: #fdf0f1; }
+    .composer-hint {
+        max-width: 840px; margin: 4px auto 0;
+        text-align: center; font-size: 10.5px; line-height: 1.3; color: #9aa2b1;
+    }
+
+    /* Toast */
+    #toast {
+        position: absolute; left: 50%; bottom: 86px;
+        -webkit-transform: translateX(-50%); transform: translateX(-50%);
+        max-width: 82%; padding: 8px 14px;
+        background: rgba(20,24,33,.92); color: #ffffff;
+        border-radius: 18px; font-size: 13px; line-height: 1.35; text-align: center;
+        z-index: 70; opacity: 0; pointer-events: none;
+        -webkit-transition: opacity .2s ease; transition: opacity .2s ease;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Superposiciones */
+    .overlay {
+        position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(12,18,32,.46);
+        z-index: 50; display: none;
+        -webkit-align-items: center; align-items: center;
+        -webkit-justify-content: center; justify-content: center;
+        padding: 14px;
+    }
+    .overlay.open { display: -webkit-flex; display: flex; }
+    .sheet {
+        width: 100%; max-width: 530px; max-height: 100%;
+        background: #ffffff; border-radius: 16px;
+        box-shadow: 0 18px 50px rgba(0,0,0,.28);
+        display: -webkit-flex; display: flex;
+        -webkit-flex-direction: column; flex-direction: column;
+        overflow: hidden;
+    }
+    .history-sheet { max-width: 640px; }
+    .sheet-head {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        -webkit-justify-content: space-between; justify-content: space-between;
+        padding: 12px 14px 10px 16px;
+        border-bottom: 1px solid #e5e9f0;
+    }
+    .sheet-title { font-size: 17px; font-weight: 700; color: #141821; }
+    .sheet-close {
+        -webkit-appearance: none; appearance: none;
+        width: 30px; height: 30px; padding: 0;
+        border: 0; border-radius: 15px;
+        background: #eef1f6; color: #5f6777;
+        font-size: 18px; line-height: 30px; text-align: center;
+    }
+    .sheet-body {
+        -webkit-flex: 1 1 auto; flex: 1 1 auto;
+        min-height: 0; overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 13px 16px 16px;
+        -webkit-user-select: text; user-select: text;
+    }
+    .sheet-body .seg { display: -webkit-flex; display: flex; width: 100%; margin-bottom: 11px; }
+    .sheet-body .seg .seg-btn { -webkit-flex: 1 1 0%; flex: 1 1 0%; }
+    .key-status {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        font-size: 12.5px; font-weight: 600; color: #5f6777; margin-bottom: 11px;
+    }
+    .key-status .key-dot { margin: 0 6px 0 0; width: 8px; height: 8px; }
+    .field-label { display: block; font-size: 12px; font-weight: 700; color: #5f6777; margin: 0 0 5px 2px; }
+    #key-input {
+        -webkit-appearance: none; appearance: none;
+        display: block; width: 100%; height: 40px;
+        padding: 0 11px; border: 1px solid #cfd5e0; border-radius: 9px;
+        background: #fbfcfe; color: #141821;
+        font-size: 15px; outline: none;
+        -webkit-user-select: text; user-select: text;
+    }
+    #key-input:focus { border-color: #1b68f2; background: #ffffff; box-shadow: 0 0 0 2px rgba(27,104,242,.12); }
+    .inline-error {
+        display: none; margin-top: 8px; padding: 7px 10px;
+        background: #fdf0f1; border: 1px solid #efc4ca; border-radius: 8px;
+        color: #9b1c2b; font-size: 12.5px; line-height: 1.4;
+    }
+    .sheet-actions {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: center; align-items: center;
+        margin-top: 11px;
+    }
+    .btn {
+        -webkit-appearance: none; appearance: none;
+        height: 38px; padding: 0 14px; margin-right: 8px;
+        border-radius: 9px; border: 1px solid transparent;
+        font-size: 13.5px; font-weight: 700; white-space: nowrap;
+    }
+    .btn.primary { background: #1b68f2; color: #ffffff; }
+    .btn.primary:active { background: #1457d0; }
+    .btn.danger { background: #ffffff; color: #c42b38; border-color: #e6b8bf; }
+    .btn.danger.armed { background: #c42b38; color: #ffffff; border-color: #c42b38; }
+    .btn.small { height: 32px; padding: 0 10px; font-size: 12.5px; margin: 0 0 5px 0; }
+    .key-help {
+        margin-top: 14px; padding-top: 12px;
+        border-top: 1px solid #eef1f6;
+        color: #5f6777; font-size: 12.5px; line-height: 1.48;
+    }
+    .help-title { font-weight: 700; color: #141821; margin-bottom: 5px; }
+    .help-list { margin: 0 0 8px; padding-left: 18px; }
+    .help-list li { margin: 3px 0; }
+    .help-note { margin: 6px 0 0; color: #7b8494; font-size: 12px; }
+    .link-btn {
+        -webkit-appearance: none; appearance: none;
+        display: inline; border: 0; background: transparent;
+        color: #1b68f2; font-size: 12.5px; font-weight: 600;
+        padding: 0; text-decoration: underline; word-break: break-all;
+    }
+
+    /* Historial */
+    .hist-empty { text-align: center; color: #8f97a6; font-size: 14px; padding: 24px 10px 20px; line-height: 1.5; }
+    .hist-item {
+        display: -webkit-flex; display: flex;
+        -webkit-align-items: flex-start; align-items: flex-start;
+        padding: 11px 0; border-bottom: 1px solid #eef1f6;
+    }
+    .hist-item:last-child { border-bottom: 0; }
+    .hist-item.current { background: #f7faff; margin: 0 -8px; padding: 11px 8px; border-radius: 9px; border-bottom-color: transparent; }
+    .hist-main { -webkit-flex: 1 1 auto; flex: 1 1 auto; min-width: 0; padding-right: 10px; }
+    .hist-title { font-size: 14px; font-weight: 700; color: #141821; line-height: 1.35; margin-bottom: 3px; word-wrap: break-word; }
+    .hist-meta { font-size: 11px; font-weight: 600; color: #8f97a6; margin-bottom: 4px; }
+    .hist-meta .prov.deepseek { color: #1b68f2; }
+    .hist-meta .prov.gemini { color: #7c3aed; }
+    .hist-snippet { font-size: 12.5px; color: #6a7385; line-height: 1.4; word-wrap: break-word; }
+    .hist-actions {
+        -webkit-flex: 0 0 auto; flex: 0 0 auto;
+        display: -webkit-flex; display: flex;
+        -webkit-flex-direction: column; flex-direction: column;
+        -webkit-align-items: stretch; align-items: stretch;
+        width: 86px;
+    }
+
+    @media (max-width: 560px) {
+        .tbtn { padding: 0 8px; margin-left: 4px; font-size: 12px; }
+        .seg-btn { padding: 0 8px; }
+        #model-select { margin: 0 5px; padding-left: 7px; }
+        .sugg { width: 100%; max-width: none; }
+        .msg.user .bubble { max-width: 88%; }
+        .composer-hint { display: none; }
+    }
+</style>
+</head>
+<body>
+<div id="app">
+    <div id="topbar">
+        <div class="seg" id="provider-seg">
+            <button type="button" class="seg-btn active" data-provider="deepseek">DeepSeek</button>
+            <button type="button" class="seg-btn" data-provider="gemini">Gemini</button>
+        </div>
+        <select id="model-select" aria-label="Modelo"></select>
+        <div class="top-actions">
+            <button type="button" class="tbtn" id="btn-new">Nuevo</button>
+            <button type="button" class="tbtn" id="btn-history">Historial</button>
+            <button type="button" class="tbtn" id="btn-key">Clave<span class="key-dot" id="key-dot"></span></button>
+        </div>
+    </div>
+
+    <div id="key-banner" hidden>
+        <span id="key-banner-text"></span>
+        <button type="button" id="key-banner-btn">Configurar</button>
+    </div>
+
+    <div id="messages">
+        <div id="messages-inner" class="messages-inner"></div>
+    </div>
+
+    <div id="composer">
+        <div class="composer-inner">
+            <textarea id="input" rows="1" placeholder="Escribe un mensaje…" autocomplete="off" autocapitalize="sentences" autocorrect="on" spellcheck="false"></textarea>
+            <button type="button" id="btn-send" class="send-btn">Enviar</button>
+            <button type="button" id="btn-stop" class="stop-btn" style="display:none">Detener</button>
+        </div>
+        <div class="composer-hint">Intro hace un salto de línea · ⌘/Ctrl + Intro envía · Verifica las respuestas</div>
+    </div>
+
+    <div id="toast" role="status"></div>
+
+    <div id="key-overlay" class="overlay">
+        <div class="sheet">
+            <div class="sheet-head">
+                <div class="sheet-title">Clave API</div>
+                <button type="button" class="sheet-close" data-close="key" aria-label="Cerrar">×</button>
+            </div>
+            <div class="sheet-body">
+                <div class="seg" id="key-provider-seg">
+                    <button type="button" class="seg-btn active" data-key-provider="deepseek">DeepSeek</button>
+                    <button type="button" class="seg-btn" data-key-provider="gemini">Gemini</button>
+                </div>
+                <div class="key-status" id="key-status"></div>
+                <label class="field-label" for="key-input">Nueva clave</label>
+                <input id="key-input" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pega tu clave API">
+                <div class="inline-error" id="key-error"></div>
+                <div class="sheet-actions">
+                    <button type="button" class="btn primary" id="key-save">Guardar clave</button>
+                    <button type="button" class="btn danger" id="key-delete">Borrar clave</button>
+                </div>
+                <div class="key-help" id="key-help"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="history-overlay" class="overlay">
+        <div class="sheet history-sheet">
+            <div class="sheet-head">
+                <div class="sheet-title">Conversaciones</div>
+                <button type="button" class="sheet-close" data-close="history" aria-label="Cerrar">×</button>
+            </div>
+            <div class="sheet-body" id="history-list"></div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    'use strict';
+
+    var DEFAULT_MODELS = {
+        deepseek: ['deepseek-chat', 'deepseek-reasoner'],
+        gemini: ['gemini-2.5-flash', 'gemini-2.5-pro']
+    };
+    var PROVIDER_NAMES = { deepseek: 'DeepSeek', gemini: 'Gemini' };
+    var SUGGESTIONS = [
+        { tag: 'Explicar', text: 'Explícame en sencillo cómo funciona el streaming SSE.' },
+        { tag: 'Redactar', text: 'Ayúdame a redactar un correo formal para pedir una cita.' },
+        { tag: 'Ideas', text: 'Dame cinco ideas para una cena rápida con lo que hay en casa.' },
+        { tag: 'Resumir', text: 'Resume en cinco puntos qué es la fotosíntesis.' }
+    ];
+    var KEY_HELP = {
+        deepseek:
+            '<div class="help-title">¿Cómo consigo una clave de DeepSeek?</div>' +
+            '<ol class="help-list">' +
+            '<li>Entra en <button type="button" class="link-btn" data-link-url="https://platform.deepseek.com/api_keys">platform.deepseek.com/api_keys</button> y crea una clave API.</li>' +
+            '<li>Cópiala y pégala arriba. Se guarda en el Llavero del iPad y no se vuelve a mostrar.</li>' +
+            '</ol>' +
+            '<p class="help-note">La API de DeepSeek se cobra por uso y necesita saldo. IBrowse habla directamente con api.deepseek.com: no pasa por ningún servidor propio.</p>',
+        gemini:
+            '<div class="help-title">¿Cómo consigo una clave de Gemini?</div>' +
+            '<ol class="help-list">' +
+            '<li>Entra en <button type="button" class="link-btn" data-link-url="https://aistudio.google.com/apikey">Google AI Studio</button> y crea una clave API.</li>' +
+            '<li>Cópiala y pégala arriba. Se guarda en el Llavero del iPad y no se vuelve a mostrar.</li>' +
+            '</ol>' +
+            '<p class="help-note">Gemini tiene un nivel gratuito con límites de uso. En ese nivel Google puede usar los datos para mejorar sus productos; no envíes información sensible. IBrowse habla directamente con generativelanguage.googleapis.com.</p>'
+    };
+
+    var state = {
+        version: 1,
+        activeProvider: 'deepseek',
+        currentId: null,
+        lastModel: { deepseek: '', gemini: '' },
+        models: { deepseek: DEFAULT_MODELS.deepseek.slice(), gemini: DEFAULT_MODELS.gemini.slice() },
+        conversations: []
+    };
+    var hasKey = { deepseek: false, gemini: false };
+    var modelsBusy = { deepseek: false, gemini: false };
+    var modelsLoaded = { deepseek: false, gemini: false };
+    var active = null;
+    var pendingPrompt = null;
+    var initialized = false;
+    var overlayOpen = null;
+    var keyProvider = 'deepseek';
+    var keySaving = false;
+    var keyDeleteArmed = false;
+    var historyArmedId = null;
+    var historyArmTimer = null;
+    var streamRenderTimer = null;
+    var saveTimer = null;
+    var toastTimer = null;
+    var stickToBottom = true;
+    var nodeRefs = [];
+    var reqSeq = 0;
+    var dom = {};
+
+    /* ---------- Utilidades básicas (ES5) ---------- */
+
+    function trimStr(value) {
+        return String(value == null ? '' : value).replace(/^\s+|\s+$/g, '');
+    }
+    function collapseSpaces(value) {
+        return trimStr(String(value == null ? '' : value).replace(/\s+/g, ' '));
+    }
+    function isArray(value) {
+        return Object.prototype.toString.call(value) === '[object Array]';
+    }
+    function isValidProvider(value) {
+        return value === 'deepseek' || value === 'gemini';
+    }
+    function providerName(provider) {
+        return PROVIDER_NAMES[provider] || 'IA';
+    }
+    function copyArray(list) {
+        return list ? list.slice() : [];
+    }
+    function indexIn(list, value) {
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] === value) { return i; }
+        }
+        return -1;
+    }
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) { node.className = cls; }
+        if (typeof text === 'string') { node.textContent = text; }
+        return node;
+    }
+    function hasClass(node, cls) {
+        return node && node.className && (' ' + node.className + ' ').indexOf(' ' + cls + ' ') >= 0;
+    }
+    function addClass(node, cls) {
+        if (node && !hasClass(node, cls)) {
+            node.className = node.className ? (node.className + ' ' + cls) : cls;
+        }
+    }
+    function removeClass(node, cls) {
+        if (node && node.className) {
+            node.className = trimStr((' ' + node.className + ' ').replace(new RegExp(' ' + cls + ' ', 'g'), ' '));
+        }
+    }
+    function closestWithAttr(node, attr) {
+        while (node && node !== document) {
+            if (node.getAttribute && node.getAttribute(attr) !== null) { return node; }
+            node = node.parentNode;
+        }
+        return null;
+    }
+    function closestTag(node, tagName) {
+        var wanted = tagName.toUpperCase();
+        while (node && node !== document) {
+            if (node.tagName && node.tagName.toUpperCase() === wanted) { return node; }
+            node = node.parentNode;
+        }
+        return null;
+    }
+    function pad2(n) {
+        return n < 10 ? ('0' + n) : String(n);
+    }
+    function formatDate(ts) {
+        var d = new Date(typeof ts === 'number' ? ts : Date.now());
+        if (isNaN(d.getTime())) { return ''; }
+        var months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() + ', ' +
+            pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    }
+    function isSafeHttpUrl(value) {
+        if (typeof value !== 'string') { return false; }
+        var text = trimStr(value);
+        return /^https?:\/\/[^\s]+$/i.test(text);
+    }
+    function post(message) {
+        try {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ai) {
+                window.webkit.messageHandlers.ai.postMessage(message);
+                return true;
+            }
+        } catch (err) {
+            safeLog('post: ' + (err && err.message ? err.message : err));
+        }
+        return false;
+    }
+    function safeLog(message) {
+        try {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ai) {
+                window.webkit.messageHandlers.ai.postMessage({ type: 'log', message: String(message).slice(0, 500) });
+            }
+        } catch (ignore) {}
+        try {
+            if (window.console && window.console.log) { window.console.log('[IBrowse IA] ' + message); }
+        } catch (ignore2) {}
+    }
+
+    function showToast(message) {
+        if (!message) { return; }
+        var node = dom.toast;
+        if (!node) { return; }
+        node.textContent = message;
+        addClass(node, 'show');
+        if (toastTimer) { clearTimeout(toastTimer); }
+        toastTimer = setTimeout(function () {
+            toastTimer = null;
+            removeClass(dom.toast, 'show');
+        }, 2600);
+    }
+
+    /* ---------- Markdown propio y saneado ---------- */
+
+    function escapeHtml(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function renderInline(raw) {
+        var tokens = [];
+        function stash(html) {
+            var marker = '\u0001' + tokens.length + '\u0001';
+            tokens.push(html);
+            return marker;
+        }
+        function emphasis(text) {
+            var s = text;
+            s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+            s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+            s = s.replace(/(^|[^\w])_([^_]+)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+            s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+            return s;
+        }
+
+        var s = escapeHtml(raw);
+        /* Código en línea: se sustituye antes que cualquier otro formato. */
+        s = s.replace(/\x60([^\x60\n]+)\x60/g, function (match, code) {
+            return stash('<code class="inl">' + code + '</code>');
+        });
+        /* Enlaces Markdown [texto](https://...) */
+        s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, function (match, label, url) {
+            if (!isSafeHttpUrl(url)) { return match; }
+            return stash('<a href="#" data-href="' + url + '">' + emphasis(label) + '</a>');
+        });
+        /* URLs sueltas http/https */
+        s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<>"']*[^\s<>"'.,;:!?)\]])/gi, function (match, prefix, url) {
+            if (!isSafeHttpUrl(url)) { return match; }
+            return prefix + stash('<a href="#" data-href="' + url + '">' + url + '</a>');
+        });
+        s = emphasis(s);
+        for (var i = tokens.length - 1; i >= 0; i--) {
+            s = s.split('\u0001' + i + '\u0001').join(tokens[i]);
+        }
+        return s;
+    }
+
+    function renderMarkdown(source) {
+        if (!source) { return ''; }
+        var text = String(source).replace(/\r\n?/g, '\n');
+        var lines = text.split('\n');
+        var total = lines.length;
+        var i = 0;
+        var out = [];
+
+        function isFenceStart(line) { return /^\s*\x60\x60\x60/.test(line); }
+        function isFenceEnd(line) { return /^\s*\x60\x60\x60\s*$/.test(line); }
+        function isHeading(line) { return /^\s{0,3}#{1,6}\s+/.test(line); }
+        function isHr(line) { return /^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line); }
+        function isQuote(line) { return /^\s{0,3}>\s?/.test(line); }
+        function isList(line) { return /^\s*(?:[-*+]|\d+[.)])\s+/.test(line); }
+        function isOrdered(line) { return /^\s*\d+[.)]\s+/.test(line); }
+
+        while (i < total) {
+            var line = lines[i];
+
+            if (/^\s*$/.test(line)) { i++; continue; }
+
+            if (isFenceStart(line)) {
+                var lang = trimStr(line.replace(/^\s*\x60\x60\x60/, '')).replace(/[^A-Za-z0-9_+.#-]/g, '').slice(0, 20);
+                i++;
+                var codeLines = [];
+                while (i < total && !isFenceEnd(lines[i])) {
+                    codeLines.push(lines[i]);
+                    i++;
+                }
+                if (i < total) { i++; }
+                out.push('<div class="codeblock"><div class="code-head"><span class="code-lang">' +
+                    (lang ? escapeHtml(lang) : 'código') +
+                    '</span><button type="button" class="code-copy" data-action="copy-code">Copiar</button></div>' +
+                    '<pre><code>' + escapeHtml(codeLines.join('\n')) + '</code></pre></div>');
+                continue;
+            }
+
+            var headingMatch = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+            if (headingMatch) {
+                var level = headingMatch[1].length;
+                out.push('<h' + level + '>' + renderInline(headingMatch[2]) + '</h' + level + '>');
+                i++;
+                continue;
+            }
+
+            if (isHr(line)) {
+                out.push('<hr>');
+                i++;
+                continue;
+            }
+
+            if (isQuote(line)) {
+                var quoted = [];
+                while (i < total && isQuote(lines[i])) {
+                    quoted.push(lines[i].replace(/^\s{0,3}>\s?/, ''));
+                    i++;
+                }
+                out.push('<blockquote>' + quoted.map(renderInline).join('<br>') + '</blockquote>');
+                continue;
+            }
+
+            if (isList(line)) {
+                var ordered = isOrdered(line);
+                var items = [];
+                while (i < total && isList(lines[i]) && isOrdered(lines[i]) === ordered) {
+                    var itemText = lines[i].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '');
+                    i++;
+                    while (i < total && !isList(lines[i]) && /^\s{2,}\S/.test(lines[i]) && !isFenceStart(lines[i])) {
+                        itemText += ' ' + trimStr(lines[i]);
+                        i++;
+                    }
+                    items.push('<li>' + renderInline(itemText) + '</li>');
+                }
+                out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+                continue;
+            }
+
+            var paragraph = [];
+            while (i < total && !/^\s*$/.test(lines[i]) && !isFenceStart(lines[i]) &&
+                   !isHeading(lines[i]) && !isQuote(lines[i]) && !isList(lines[i]) && !isHr(lines[i])) {
+                paragraph.push(lines[i]);
+                i++;
+            }
+            if (paragraph.length) {
+                out.push('<p>' + paragraph.map(renderInline).join('<br>') + '</p>');
+            } else {
+                i++;
+            }
+        }
+        return out.join('');
+    }
+
+    /* ---------- Estado, conversaciones y modelos ---------- */
+
+    function normalizeModels(list) {
+        var out = [];
+        var seen = {};
+        if (!isArray(list)) { return out; }
+        for (var i = 0; i < list.length; i++) {
+            var id = list[i];
+            if (typeof id !== 'string') { continue; }
+            id = trimStr(id);
+            if (!id || id.length > 160 || seen[id] === true) { continue; }
+            seen[id] = true;
+            out.push(id);
+            if (out.length >= 120) { break; }
+        }
+        return out;
+    }
+
+    function fallbackModels(provider) {
+        return DEFAULT_MODELS[provider] ? DEFAULT_MODELS[provider].slice() : [];
+    }
+
+    function providerModels(provider) {
+        var list = state.models && state.models[provider];
+        if (!isArray(list) || !list.length) { return fallbackModels(provider); }
+        return list;
+    }
+
+    function ensureModelSelection(provider) {
+        var list = providerModels(provider);
+        var current = state.lastModel[provider];
+        if (!current || indexIn(list, current) < 0) {
+            current = list.length ? list[0] : '';
+            state.lastModel[provider] = current;
+        }
+        return current;
+    }
+
+    function getConversation(id) {
+        if (!id) { return null; }
+        for (var i = 0; i < state.conversations.length; i++) {
+            if (state.conversations[i].id === id) { return state.conversations[i]; }
+        }
+        return null;
+    }
+
+    function currentConversation() {
+        return getConversation(state.currentId);
+    }
+
+    function newConversationId() {
+        return 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1000000).toString(36);
+    }
+
+    function nextReqId() {
+        reqSeq++;
+        return 'r' + reqSeq + '-' + Date.now().toString(36);
+    }
+
+    function titleFromText(text) {
+        var clean = collapseSpaces(text);
+        if (clean.length > 58) { clean = clean.slice(0, 58) + '…'; }
+        return clean || 'Conversación';
+    }
+
+    function clipText(text, maxLength) {
+        var clean = collapseSpaces(text);
+        if (clean.length > maxLength) { clean = clean.slice(0, maxLength) + '…'; }
+        return clean;
+    }
+
+    function serializeState() {
+        return {
+            version: 1,
+            activeProvider: state.activeProvider,
+            currentId: state.currentId,
+            lastModel: {
+                deepseek: state.lastModel.deepseek || '',
+                gemini: state.lastModel.gemini || ''
+            },
+            models: {
+                deepseek: copyArray(state.models.deepseek),
+                gemini: copyArray(state.models.gemini)
+            },
+            conversations: state.conversations
+        };
+    }
+
+    function saveNow() {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        if (!initialized) { return; }
+        if (!post({ type: 'saveHistory', state: serializeState() })) {
+            /* Sin puente nativo no hay dónde guardar; no se insiste. */
+        }
+    }
+
+    function scheduleSave() {
+        if (saveTimer) { return; }
+        saveTimer = setTimeout(function () {
+            saveTimer = null;
+            saveNow();
+        }, 900);
+    }
+
+    /* ---------- Cabecera y estado de la interfaz ---------- */
+
+    function updateProviderUI() {
+        var buttons = dom.providerSeg.querySelectorAll('[data-provider]');
+        for (var i = 0; i < buttons.length; i++) {
+            var provider = buttons[i].getAttribute('data-provider');
+            if (provider === state.activeProvider) { addClass(buttons[i], 'active'); }
+            else { removeClass(buttons[i], 'active'); }
+            buttons[i].disabled = !!active;
+        }
+    }
+
+    function populateModelSelect() {
+        var provider = state.activeProvider;
+        var list = providerModels(provider);
+        var selected = ensureModelSelection(provider);
+        dom.modelSelect.innerHTML = '';
+        for (var i = 0; i < list.length; i++) {
+            var option = document.createElement('option');
+            option.value = list[i];
+            option.textContent = list[i];
+            dom.modelSelect.appendChild(option);
+        }
+        if (selected) { dom.modelSelect.value = selected; }
+        dom.modelSelect.disabled = !!active || list.length === 0;
+    }
+
+    function updateKeyUI() {
+        var provider = state.activeProvider;
+        var ok = !!hasKey[provider];
+        dom.keyBanner.hidden = ok;
+        dom.keyBannerText.textContent = providerName(provider) +
+            ' necesita tu clave API para responder. Se guarda en el Llavero del iPad.';
+        dom.keyDot.className = 'key-dot' + (ok ? ' ok' : '');
+        dom.btnKey.setAttribute('title', providerName(provider) +
+            (ok ? ': clave guardada' : ': sin clave'));
+    }
+
+    function updateSendEnabled() {
+        if (!dom.btnSend) { return; }
+        dom.btnSend.disabled = !!active || !trimStr(dom.input.value);
+    }
+
+    function setStreamingUI(on) {
+        dom.btnSend.style.display = on ? 'none' : '';
+        dom.btnStop.style.display = on ? '' : 'none';
+        dom.btnStop.disabled = false;
+        dom.btnStop.textContent = 'Detener';
+        dom.btnNew.disabled = !!on;
+        dom.modelSelect.disabled = !!on || providerModels(state.activeProvider).length === 0;
+        updateProviderUI();
+        updateSendEnabled();
+    }
+
+    function autoGrowInput() {
+        var input = dom.input;
+        input.style.height = 'auto';
+        var wanted = input.scrollHeight + 2;
+        if (wanted < 38) { wanted = 38; }
+        if (wanted > 132) { wanted = 132; }
+        input.style.height = wanted + 'px';
+        input.style.overflowY = input.scrollHeight > 132 ? 'auto' : 'hidden';
+    }
+
+    function scrollToBottom(force) {
+        if (!dom.messages) { return; }
+        if (!force && !stickToBottom) { return; }
+        dom.messages.scrollTop = dom.messages.scrollHeight;
+        stickToBottom = true;
+    }
+
+    /* ---------- Render de mensajes ---------- */
+
+    function buildWelcome() {
+        var wrap = el('div', 'welcome');
+        wrap.appendChild(el('div', 'welcome-logo', 'IA'));
+        wrap.appendChild(el('h2', '', '¿En qué te ayudo?'));
+        wrap.appendChild(el('p', '', 'Pregunta a DeepSeek o Gemini desde el iPad. IBrowse se conecta directamente con la API oficial del proveedor, sin servidores propios.'));
+        var box = el('div', 'suggestions');
+        for (var i = 0; i < SUGGESTIONS.length; i++) {
+            (function (item) {
+                var btn = el('button', 'sugg');
+                btn.type = 'button';
+                btn.setAttribute('data-action', 'suggestion');
+                btn.setAttribute('data-text', item.text);
+                var tag = el('b', '', item.tag);
+                btn.appendChild(tag);
+                btn.appendChild(document.createTextNode(item.text));
+                box.appendChild(btn);
+            })(SUGGESTIONS[i]);
+        }
+        wrap.appendChild(box);
+        return wrap;
+    }
+
+    function fillAssistantNode(node, msg, streaming) {
+        if (!node) { return; }
+        var hasReason = !!(msg.reasoning && msg.reasoning.length);
+        if (hasReason) {
+            node.reasonWrap.style.display = '';
+            node.reasonBody.textContent = msg.reasoning;
+            var touched = node.reasonWrap.getAttribute('data-touched') === '1';
+            if (!touched) {
+                if (streaming && !msg.content) { addClass(node.reasonWrap, 'open'); }
+                else { removeClass(node.reasonWrap, 'open'); }
+            }
+            var label = streaming && !msg.content ? 'Razonando…' : 'Razonamiento';
+            node.reasonToggle.innerHTML = '<span class="chev">▸</span><span>' + label + '</span>' +
+                ' <span class="reason-len">' + msg.reasoning.length + ' car.</span>';
+        } else {
+            node.reasonWrap.style.display = 'none';
+            node.reasonBody.textContent = '';
+        }
+
+        if (msg.content) {
+            node.md.innerHTML = renderMarkdown(msg.content) + (streaming ? '<span class="cursor"></span>' : '');
+        } else if (streaming) {
+            node.md.innerHTML = '<p class="muted">' + (hasReason ? 'Razonando…' : 'Pensando…') + '</p>';
+        } else if (msg.stopped && !msg.error) {
+            node.md.innerHTML = '<p class="muted">Respuesta detenida.</p>';
+        } else {
+            node.md.innerHTML = '';
+        }
+
+        node.noteBox.style.display = msg.note ? 'block' : 'none';
+        node.noteBox.textContent = msg.note || '';
+        node.errorBox.style.display = msg.error ? 'block' : 'none';
+        node.errorBox.textContent = msg.error || '';
+
+        var showActions = !streaming && (!!msg.content || !!msg.error || !!msg.stopped || !!msg.note);
+        node.actions.style.display = showActions ? '' : 'none';
+        node.copyBtn.style.display = msg.content ? '' : 'none';
+        var canRetry = !streaming && (!!msg.error ||
+            (!!msg.stopped && !msg.content) || (!!msg.note && !msg.content));
+        node.retryBtn.style.display = canRetry ? '' : 'none';
+        node.wrap.className = 'msg assistant' + (msg.error ? ' has-error' : '');
+    }
+
+    function buildMessageNode(msg, index, conv) {
+        if (msg.role === 'user') {
+            var userWrap = el('div', 'msg user');
+            userWrap.setAttribute('data-index', String(index));
+            userWrap.appendChild(el('div', 'meta', 'Tú'));
+            var userBubble = el('div', 'bubble');
+            userBubble.textContent = msg.content || '';
+            userWrap.appendChild(userBubble);
+            return userWrap;
+        }
+
+        var node = {};
+        var provider = isValidProvider(msg.provider) ? msg.provider : (isValidProvider(conv.provider) ? conv.provider : state.activeProvider);
+        node.wrap = el('div', 'msg assistant');
+        node.wrap.setAttribute('data-index', String(index));
+        var meta = el('div', 'meta');
+        meta.appendChild(el('span', 'prov ' + provider, providerName(provider)));
+        if (msg.model) { meta.appendChild(document.createTextNode(' · ' + msg.model)); }
+        node.wrap.appendChild(meta);
+
+        node.bubble = el('div', 'bubble');
+        node.reasonWrap = el('div', 'reason');
+        node.reasonToggle = el('button', 'reason-toggle');
+        node.reasonToggle.type = 'button';
+        node.reasonToggle.setAttribute('data-action', 'toggle-reason');
+        node.reasonBody = el('div', 'reason-body');
+        node.reasonWrap.appendChild(node.reasonToggle);
+        node.reasonWrap.appendChild(node.reasonBody);
+        node.reasonWrap.style.display = 'none';
+
+        node.md = el('div', 'md');
+        node.noteBox = el('div', 'msg-note');
+        node.noteBox.style.display = 'none';
+        node.errorBox = el('div', 'msg-error');
+        node.errorBox.style.display = 'none';
+        node.actions = el('div', 'msg-actions');
+        node.copyBtn = el('button', 'msg-btn', 'Copiar');
+        node.copyBtn.type = 'button';
+        node.copyBtn.setAttribute('data-action', 'copy-msg');
+        node.retryBtn = el('button', 'msg-btn retry', 'Reintentar');
+        node.retryBtn.type = 'button';
+        node.retryBtn.setAttribute('data-action', 'retry-msg');
+        node.actions.appendChild(node.copyBtn);
+        node.actions.appendChild(node.retryBtn);
+
+        node.bubble.appendChild(node.reasonWrap);
+        node.bubble.appendChild(node.md);
+        node.bubble.appendChild(node.noteBox);
+        node.bubble.appendChild(node.errorBox);
+        node.bubble.appendChild(node.actions);
+        node.wrap.appendChild(node.bubble);
+        node.index = index;
+        fillAssistantNode(node, msg, false);
+        return node;
+    }
+
+    function renderConversation(forceBottom) {
+        var inner = dom.messagesInner;
+        var wasStick = stickToBottom || forceBottom !== false;
+        inner.innerHTML = '';
+        nodeRefs = [];
+        var conv = currentConversation();
+        if (!conv) {
+            inner.appendChild(buildWelcome());
+            stickToBottom = true;
+            dom.messages.scrollTop = 0;
+            return;
+        }
+        var streamingConv = active && active.convId === conv.id;
+        for (var i = 0; i < conv.messages.length; i++) {
+            var msg = conv.messages[i];
+            if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) { continue; }
+            var built = buildMessageNode(msg, i, conv);
+            if (msg.role === 'user') {
+                inner.appendChild(built);
+                nodeRefs[i] = null;
+            } else {
+                var isLast = i === conv.messages.length - 1;
+                if (streamingConv && isLast) { fillAssistantNode(built, msg, true); }
+                inner.appendChild(built.wrap);
+                nodeRefs[i] = built;
+            }
+        }
+        if (wasStick) { scrollToBottom(true); }
+    }
+
+    function updateActiveNode() {
+        if (!active) { return; }
+        var conv = getConversation(active.convId);
+        if (!conv || state.currentId !== conv.id) { return; }
+        var index = conv.messages.length - 1;
+        var msg = conv.messages[index];
+        var node = nodeRefs[index];
+        if (!msg || !node || msg.role !== 'assistant') { return; }
+        fillAssistantNode(node, msg, true);
+        if (stickToBottom) { scrollToBottom(false); }
+    }
+
+    function clearStreamTimer() {
+        if (streamRenderTimer) {
+            clearTimeout(streamRenderTimer);
+            streamRenderTimer = null;
+        }
+    }
+
+    function scheduleStreamRender() {
+        if (streamRenderTimer) { return; }
+        streamRenderTimer = setTimeout(function () {
+            streamRenderTimer = null;
+            updateActiveNode();
+        }, 55);
+    }
+
+    function finalizeCurrentNode() {
+        var conv = currentConversation();
+        if (!conv) { return; }
+        var index = conv.messages.length - 1;
+        var msg = conv.messages[index];
+        var node = nodeRefs[index];
+        if (msg && node && msg.role === 'assistant') {
+            fillAssistantNode(node, msg, false);
+        } else {
+            renderConversation(stickToBottom);
+        }
+        if (stickToBottom) { scrollToBottom(false); }
+    }
+
+    /* ---------- Envío y streaming ---------- */
+
+    function buildPayload(conv) {
+        var payload = [];
+        for (var i = 0; i < conv.messages.length; i++) {
+            var msg = conv.messages[i];
+            if (!msg || !msg.content) { continue; }
+            if (msg.role === 'assistant') {
+                if (msg.error) { continue; }
+                payload.push({ role: 'assistant', content: msg.content });
+            } else if (msg.role === 'user') {
+                payload.push({ role: 'user', content: msg.content });
+            }
+        }
+        return payload;
+    }
+
+    function finishNote(reason) {
+        if (!reason || reason === 'stop' || reason === 'STOP') { return ''; }
+        if (reason === 'length' || reason === 'MAX_TOKENS') {
+            return 'La respuesta se cortó porque alcanzó el límite de longitud.';
+        }
+        if (reason === 'content_filter' || reason === 'SAFETY' || reason === 'RECITATION' ||
+            reason === 'BLOCKLIST' || reason === 'PROHIBITED_CONTENT' || reason === 'SPII' ||
+            reason === 'IMAGE_SAFETY') {
+            return 'La respuesta se detuvo por una política de seguridad del proveedor.';
+        }
+        if (reason === 'tool_calls' || reason === 'FUNCTION_CALL') { return ''; }
+        return 'La respuesta terminó antes de lo normal (' + reason + ').';
+    }
+
+    function startRequest(conv, provider, model) {
+        var payload = buildPayload(conv);
+        if (!payload.length) {
+            showToast('No hay mensajes para enviar.');
+            return;
+        }
+        conv.messages.push({
+            role: 'assistant', content: '', reasoning: '',
+            provider: provider, model: model, ts: Date.now()
+        });
+        active = { id: nextReqId(), convId: conv.id, provider: provider, model: model };
+        conv.provider = provider;
+        conv.model = model;
+        conv.updatedAt = Date.now();
+        state.currentId = conv.id;
+        setStreamingUI(true);
+        renderConversation(true);
+        saveNow();
+        if (!post({ type: 'send', id: active.id, provider: provider, model: model, messages: payload })) {
+            handleEvent({
+                type: 'error', id: active.id, status: 0,
+                message: 'No se pudo comunicar con la interfaz nativa de IBrowse. Cierra y vuelve a abrir el asistente.'
+            });
+        }
+    }
+
+    function sendPrompt(rawText) {
+        if (!initialized) {
+            showToast('El asistente aún se está cargando.');
+            return;
+        }
+        if (active) {
+            showToast('Espera a que termine la respuesta o pulsa Detener.');
+            return;
+        }
+        var text = trimStr(rawText);
+        if (!text) { return; }
+        var provider = state.activeProvider;
+        if (!hasKey[provider]) {
+            pendingPrompt = text;
+            openKeyOverlay(provider, true);
+            return;
+        }
+        var model = ensureModelSelection(provider);
+        if (!model) {
+            showToast('No hay ningún modelo disponible para ' + providerName(provider) + '.');
+            return;
+        }
+        var conv = currentConversation();
+        if (!conv) {
+            conv = {
+                id: newConversationId(),
+                title: titleFromText(text),
+                provider: provider,
+                model: model,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                messages: []
+            };
+            state.conversations.unshift(conv);
+            state.currentId = conv.id;
+        }
+        if (!conv.messages.length) { conv.title = titleFromText(text); }
+        conv.messages.push({ role: 'user', content: text, provider: provider, model: model, ts: Date.now() });
+        conv.provider = provider;
+        conv.model = model;
+        conv.updatedAt = Date.now();
+        dom.input.value = '';
+        autoGrowInput();
+        updateSendEnabled();
+        startRequest(conv, provider, model);
+    }
+
+    function retryMessage(index) {
+        if (active) {
+            showToast('Espera a que termine la respuesta o pulsa Detener.');
+            return;
+        }
+        var conv = currentConversation();
+        if (!conv) { return; }
+        if (index < 1 || index !== conv.messages.length - 1) {
+            showToast('Solo se puede reintentar la última respuesta.');
+            return;
+        }
+        var msg = conv.messages[index];
+        if (!msg || msg.role !== 'assistant' || conv.messages[index - 1].role !== 'user') { return; }
+        var provider = state.activeProvider;
+        if (!hasKey[provider]) {
+            showToast('Configura primero la clave API de ' + providerName(provider) + '.');
+            openKeyOverlay(provider, false);
+            return;
+        }
+        var model = ensureModelSelection(provider);
+        if (!model) { showToast('No hay ningún modelo seleccionado.'); return; }
+        conv.messages.splice(index, 1);
+        startRequest(conv, provider, model);
+    }
+
+    function stopActive() {
+        if (!active) { return; }
+        var requestId = active.id;
+        dom.btnStop.disabled = true;
+        dom.btnStop.textContent = 'Deteniendo…';
+        if (!post({ type: 'stop', id: requestId })) {
+            handleEvent({ type: 'done', id: requestId, finishReason: 'cancelled', cancelled: true });
+        }
+    }
+
+    function handleDelta(ev) {
+        if (!active || ev.id !== active.id) { return; }
+        var conv = getConversation(active.convId);
+        if (!conv) { return; }
+        var index = conv.messages.length - 1;
+        var msg = conv.messages[index];
+        if (!msg || msg.role !== 'assistant') { return; }
+        if (typeof ev.text === 'string' && ev.text.length) { msg.content += ev.text; }
+        if (typeof ev.reasoning === 'string' && ev.reasoning.length) { msg.reasoning += ev.reasoning; }
+        conv.updatedAt = Date.now();
+        scheduleStreamRender();
+        scheduleSave();
+    }
+
+    function handleDone(ev) {
+        if (!active || ev.id !== active.id) { return; }
+        clearStreamTimer();
+        var conv = getConversation(active.convId);
+        active = null;
+        if (conv) {
+            var index = conv.messages.length - 1;
+            var msg = conv.messages[index];
+            if (msg && msg.role === 'assistant') {
+                if (ev.cancelled) {
+                    if (msg.content) { msg.note = 'Respuesta detenida.'; }
+                    else if (msg.reasoning) { msg.note = 'Respuesta detenida antes de terminar.'; }
+                    else { msg.stopped = true; }
+                } else {
+                    msg.finishReason = typeof ev.finishReason === 'string' ? ev.finishReason : 'stop';
+                    var note = finishNote(msg.finishReason);
+                    if (note) { msg.note = note; }
+                    if (!msg.content) {
+                        if (msg.note) { msg.error = msg.note; msg.note = ''; }
+                        else if (msg.reasoning) { msg.error = 'El proveedor terminó sin respuesta final. Inténtalo de nuevo.'; }
+                        else { msg.error = 'El proveedor no devolvió texto. Inténtalo de nuevo.'; }
+                    }
+                }
+                conv.updatedAt = Date.now();
+            }
+        }
+        setStreamingUI(false);
+        finalizeCurrentNode();
+        saveNow();
+    }
+
+    function handleError(ev) {
+        if (!active || ev.id !== active.id) { return; }
+        clearStreamTimer();
+        var conv = getConversation(active.convId);
+        active = null;
+        if (conv) {
+            var index = conv.messages.length - 1;
+            var msg = conv.messages[index];
+            if (msg && msg.role === 'assistant') {
+                msg.error = (typeof ev.message === 'string' && ev.message.length)
+                    ? ev.message : 'No se pudo completar la solicitud.';
+                if (typeof ev.status === 'number') { msg.status = ev.status; }
+                conv.updatedAt = Date.now();
+            }
+        }
+        setStreamingUI(false);
+        finalizeCurrentNode();
+        saveNow();
+    }
+
+    function handleModels(ev) {
+        var provider = ev.provider;
+        if (!isValidProvider(provider)) { return; }
+        modelsBusy[provider] = false;
+        if (ev.ok && isArray(ev.models)) {
+            var list = normalizeModels(ev.models);
+            if (list.length) {
+                state.models[provider] = list;
+                modelsLoaded[provider] = true;
+                if (provider === state.activeProvider) {
+                    ensureModelSelection(provider);
+                    populateModelSelect();
+                }
+                saveNow();
+                return;
+            }
+        }
+        if (provider === state.activeProvider && typeof ev.message === 'string' && ev.message.length) {
+            showToast(ev.message);
+        }
+    }
+
+    function resetProviderModels(provider) {
+        state.models[provider] = fallbackModels(provider);
+        modelsLoaded[provider] = false;
+        modelsBusy[provider] = false;
+        if (provider === state.activeProvider) {
+            ensureModelSelection(provider);
+            populateModelSelect();
+        }
+    }
+
+    function handleKey(ev) {
+        var provider = ev.provider;
+        if (!isValidProvider(provider)) { return; }
+        keySaving = false;
+        keyDeleteArmed = false;
+        if (!ev.ok) {
+            var message = (typeof ev.message === 'string' && ev.message.length)
+                ? ev.message : 'No se pudo completar la operación con la clave.';
+            if (overlayOpen === 'key' && keyProvider === provider) { showKeyError(message); }
+            updateKeyOverlay();
+            showToast(message);
+            return;
+        }
+        hasKey[provider] = !!ev.hasKey;
+        if (overlayOpen === 'key' && keyProvider === provider) {
+            dom.keyInput.value = '';
+            hideKeyError();
+        }
+        updateKeyOverlay();
+        updateKeyUI();
+        if (hasKey[provider]) {
+            modelsBusy[provider] = false;
+            modelsLoaded[provider] = false;
+            showToast(providerName(provider) + ': clave guardada');
+            requestModels(provider);
+            if (pendingPrompt && state.activeProvider === provider) {
+                var text = pendingPrompt;
+                pendingPrompt = null;
+                closeOverlay(true);
+                sendPrompt(text);
+            }
+        } else {
+            resetProviderModels(provider);
+            updateKeyUI();
+            saveNow();
+            showToast(providerName(provider) + ': clave borrada');
+        }
+    }
+
+    function handleEvent(ev) {
+        if (!ev || typeof ev !== 'object') { return; }
+        var type = ev.type;
+        if (type === 'delta') { handleDelta(ev); }
+        else if (type === 'done') { handleDone(ev); }
+        else if (type === 'error') { handleError(ev); }
+        else if (type === 'models') { handleModels(ev); }
+        else if (type === 'key') { handleKey(ev); }
+        else if (type === 'saved') {
+            if (ev.ok === false) { showToast(ev.message || 'No se pudo guardar el historial.'); }
+        } else if (type === 'copied') {
+            if (ev.ok === false) { showToast('No se pudo copiar al portapapeles.'); }
+        }
+    }
+
+    /* ---------- Claves y superposiciones ---------- */
+
+    function requestModels(provider) {
+        if (!isValidProvider(provider) || !hasKey[provider] || modelsBusy[provider]) { return; }
+        modelsBusy[provider] = true;
+        if (!post({ type: 'listModels', provider: provider })) {
+            modelsBusy[provider] = false;
+        }
+    }
+
+    function showKeyError(message) {
+        dom.keyError.textContent = message || '';
+        dom.keyError.style.display = message ? 'block' : 'none';
+    }
+    function hideKeyError() {
+        dom.keyError.textContent = '';
+        dom.keyError.style.display = 'none';
+    }
+
+    function updateKeyOverlay() {
+        var buttons = dom.keyProviderSeg.querySelectorAll('[data-key-provider]');
+        for (var i = 0; i < buttons.length; i++) {
+            if (buttons[i].getAttribute('data-key-provider') === keyProvider) { addClass(buttons[i], 'active'); }
+            else { removeClass(buttons[i], 'active'); }
+            buttons[i].disabled = keySaving;
+        }
+        var has = !!hasKey[keyProvider];
+        dom.keyStatus.innerHTML = '<span class="key-dot' + (has ? ' ok' : '') + '"></span>' +
+            (has ? 'Clave guardada en el Llavero del iPad' : 'Sin clave guardada');
+        dom.keyInput.placeholder = has ? 'Escribe una clave nueva para reemplazarla' :
+            (keyProvider === 'deepseek' ? 'sk-…' : 'AIza…');
+        dom.keyDelete.style.display = has ? '' : 'none';
+        dom.keyDelete.textContent = keyDeleteArmed ? '¿Borrar clave?' : 'Borrar clave';
+        dom.keyDelete.disabled = keySaving || !has;
+        if (keyDeleteArmed) { addClass(dom.keyDelete, 'armed'); }
+        else { removeClass(dom.keyDelete, 'armed'); }
+        dom.keySave.disabled = keySaving;
+        dom.keySave.textContent = keySaving ? 'Procesando…' : 'Guardar clave';
+        dom.keyHelp.innerHTML = KEY_HELP[keyProvider];
+    }
+
+    function showOverlay(name) {
+        closeOverlay(true);
+        overlayOpen = name;
+        if (name === 'key') { addClass(dom.keyOverlay, 'open'); }
+        else if (name === 'history') {
+            renderHistoryList();
+            addClass(dom.historyOverlay, 'open');
+        }
+    }
+
+    function closeOverlay(keepPending) {
+        removeClass(dom.keyOverlay, 'open');
+        removeClass(dom.historyOverlay, 'open');
+        if (overlayOpen === 'key' && !keepPending) { pendingPrompt = null; }
+        overlayOpen = null;
+        keyDeleteArmed = false;
+        if (historyArmTimer) { clearTimeout(historyArmTimer); historyArmTimer = null; }
+        historyArmedId = null;
+    }
+
+    function openKeyOverlay(provider, fromPrompt) {
+        var chosen = isValidProvider(provider) ? provider : state.activeProvider;
+        keyProvider = chosen;
+        keySaving = false;
+        keyDeleteArmed = false;
+        dom.keyInput.value = '';
+        hideKeyError();
+        updateKeyOverlay();
+        showOverlay('key');
+        setTimeout(function () {
+            if (overlayOpen === 'key') {
+                try { dom.keyInput.focus(); } catch (ignore) {}
+            }
+        }, 170);
+        if (!fromPrompt) { pendingPrompt = null; }
+    }
+
+    function openHistoryOverlay() {
+        showOverlay('history');
+    }
+
+    function saveKeyClick() {
+        if (keySaving) { return; }
+        var key = trimStr(dom.keyInput.value);
+        if (!key) {
+            showKeyError('Escribe o pega una clave API.');
+            return;
+        }
+        if (/\s/.test(key)) {
+            showKeyError('La clave no puede contener espacios ni saltos de línea.');
+            return;
+        }
+        hideKeyError();
+        keySaving = true;
+        keyDeleteArmed = false;
+        updateKeyOverlay();
+        if (!post({ type: 'setKey', provider: keyProvider, key: key })) {
+            keySaving = false;
+            updateKeyOverlay();
+            showKeyError('No se pudo comunicar con la app para guardar la clave.');
+        }
+    }
+
+    function deleteKeyClick() {
+        if (keySaving || !hasKey[keyProvider]) { return; }
+        if (!keyDeleteArmed) {
+            keyDeleteArmed = true;
+            updateKeyOverlay();
+            return;
+        }
+        keyDeleteArmed = false;
+        hideKeyError();
+        keySaving = true;
+        updateKeyOverlay();
+        if (!post({ type: 'deleteKey', provider: keyProvider })) {
+            keySaving = false;
+            updateKeyOverlay();
+            showKeyError('No se pudo comunicar con la app para borrar la clave.');
+        }
+    }
+
+    /* ---------- Historial ---------- */
+
+    function historySnippet(conv) {
+        var chosen = '';
+        for (var i = conv.messages.length - 1; i >= 0; i--) {
+            var msg = conv.messages[i];
+            if (!msg) { continue; }
+            if (typeof msg.content === 'string' && trimStr(msg.content)) { chosen = msg.content; break; }
+            if (msg.error) { chosen = msg.error; break; }
+        }
+        if (!chosen) { return 'Sin texto'; }
+        var clean = collapseSpaces(chosen.replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60/g, ' [código] '));
+        if (clean.length > 150) { clean = clean.slice(0, 150) + '…'; }
+        return clean;
+    }
+
+    function renderHistoryList() {
+        dom.historyList.innerHTML = '';
+        var list = state.conversations.slice().sort(function (a, b) {
+            return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+        });
+        if (!list.length) {
+            dom.historyList.appendChild(el('div', 'hist-empty',
+                'Aún no hay conversaciones guardadas. Cuando envíes un mensaje aparecerá aquí y se conservará en el iPad.'));
+            return;
+        }
+        for (var i = 0; i < list.length; i++) {
+            var conv = list[i];
+            if (!conv) { continue; }
+            var item = el('div', 'hist-item' + (conv.id === state.currentId ? ' current' : ''));
+            var main = el('div', 'hist-main');
+            main.appendChild(el('div', 'hist-title', conv.title || 'Conversación'));
+
+            var meta = el('div', 'hist-meta');
+            var provider = isValidProvider(conv.provider) ? conv.provider : 'deepseek';
+            meta.appendChild(el('span', 'prov ' + provider, providerName(provider)));
+            if (conv.model) { meta.appendChild(document.createTextNode(' · ' + conv.model)); }
+            var date = formatDate(conv.updatedAt || conv.createdAt);
+            if (date) { meta.appendChild(document.createTextNode(' · ' + date)); }
+            main.appendChild(meta);
+            main.appendChild(el('div', 'hist-snippet', historySnippet(conv)));
+            item.appendChild(main);
+
+            var actions = el('div', 'hist-actions');
+            var openBtn = el('button', 'btn small primary', conv.id === state.currentId ? 'Actual' : 'Abrir');
+            openBtn.type = 'button';
+            openBtn.setAttribute('data-hist-open', conv.id);
+            if (conv.id === state.currentId) { openBtn.disabled = true; }
+            var armed = historyArmedId === conv.id;
+            var delBtn = el('button', 'btn small danger' + (armed ? ' armed' : ''), armed ? '¿Seguro?' : 'Borrar');
+            delBtn.type = 'button';
+            delBtn.setAttribute('data-hist-delete', conv.id);
+            actions.appendChild(openBtn);
+            actions.appendChild(delBtn);
+            item.appendChild(actions);
+            dom.historyList.appendChild(item);
+        }
+    }
+
+    function openConversation(id) {
+        if (active) {
+            showToast('Detén la respuesta actual antes de abrir otra conversación.');
+            return;
+        }
+        var conv = getConversation(id);
+        if (!conv) { return; }
+        state.currentId = conv.id;
+        var provider = isValidProvider(conv.provider) ? conv.provider : state.activeProvider;
+        state.activeProvider = provider;
+        var list = providerModels(provider);
+        if (conv.model && indexIn(list, conv.model) >= 0) {
+            state.lastModel[provider] = conv.model;
+        }
+        ensureModelSelection(provider);
+        updateProviderUI();
+        populateModelSelect();
+        updateKeyUI();
+        renderConversation(true);
+        closeOverlay(false);
+        saveNow();
+        if (hasKey[provider] && !modelsLoaded[provider]) { requestModels(provider); }
+    }
+
+    function deleteConversation(id) {
+        if (active && active.convId === id) {
+            showToast('Detén la respuesta actual antes de borrar esta conversación.');
+            return;
+        }
+        var kept = [];
+        for (var i = 0; i < state.conversations.length; i++) {
+            if (state.conversations[i].id !== id) { kept.push(state.conversations[i]); }
+        }
+        state.conversations = kept;
+        if (state.currentId === id) {
+            state.currentId = null;
+            dom.input.value = '';
+            autoGrowInput();
+            updateSendEnabled();
+            renderConversation(true);
+        }
+        renderHistoryList();
+        saveNow();
+        showToast('Conversación borrada');
+    }
+
+    function historyDeleteClick(id) {
+        if (active && active.convId === id) {
+            showToast('Detén la respuesta actual antes de borrar esta conversación.');
+            return;
+        }
+        if (historyArmedId === id) {
+            if (historyArmTimer) { clearTimeout(historyArmTimer); historyArmTimer = null; }
+            historyArmedId = null;
+            deleteConversation(id);
+            return;
+        }
+        historyArmedId = id;
+        renderHistoryList();
+        if (historyArmTimer) { clearTimeout(historyArmTimer); }
+        historyArmTimer = setTimeout(function () {
+            historyArmTimer = null;
+            historyArmedId = null;
+            if (overlayOpen === 'history') { renderHistoryList(); }
+        }, 3200);
+    }
+
+    function newConversation() {
+        if (active) {
+            showToast('Detén la respuesta antes de empezar una conversación nueva.');
+            return;
+        }
+        if (currentConversation()) {
+            state.currentId = null;
+            saveNow();
+        }
+        dom.input.value = '';
+        autoGrowInput();
+        updateSendEnabled();
+        renderConversation(true);
+    }
+
+    /* ---------- Eventos de la interfaz ---------- */
+
+    function messageIndexFromEvent(target) {
+        var node = target;
+        while (node && node !== dom.messagesInner) {
+            if (node.getAttribute && node.getAttribute('data-index') !== null && hasClass(node, 'msg')) {
+                return parseInt(node.getAttribute('data-index'), 10);
+            }
+            node = node.parentNode;
+        }
+        return -1;
+    }
+
+    function bindEvents() {
+        dom.providerSeg.addEventListener('click', function (ev) {
+            var tab = closestWithAttr(ev.target, 'data-provider');
+            if (!tab || tab.disabled) { return; }
+            var provider = tab.getAttribute('data-provider');
+            if (!isValidProvider(provider) || provider === state.activeProvider) { return; }
+            if (active) {
+                showToast('Detén la respuesta para cambiar de proveedor.');
+                return;
+            }
+            state.activeProvider = provider;
+            ensureModelSelection(provider);
+            updateProviderUI();
+            populateModelSelect();
+            updateKeyUI();
+            saveNow();
+            if (hasKey[provider] && !modelsLoaded[provider]) { requestModels(provider); }
+        });
+
+        dom.modelSelect.addEventListener('change', function () {
+            if (active) { populateModelSelect(); return; }
+            var provider = state.activeProvider;
+            var value = dom.modelSelect.value;
+            if (indexIn(providerModels(provider), value) >= 0) {
+                state.lastModel[provider] = value;
+                saveNow();
+            }
+        });
+
+        dom.btnNew.addEventListener('click', newConversation);
+        dom.btnHistory.addEventListener('click', openHistoryOverlay);
+        dom.btnKey.addEventListener('click', function () {
+            openKeyOverlay(state.activeProvider, false);
+        });
+        dom.keyBannerBtn.addEventListener('click', function () {
+            openKeyOverlay(state.activeProvider, false);
+        });
+
+        dom.input.addEventListener('input', function () {
+            autoGrowInput();
+            updateSendEnabled();
+        });
+        dom.input.addEventListener('keydown', function (ev) {
+            var code = ev.keyCode || ev.which;
+            if (code === 13 && (ev.metaKey || ev.ctrlKey)) {
+                ev.preventDefault();
+                if (active) { showToast('Espera a que termine la respuesta o pulsa Detener.'); }
+                else { sendPrompt(dom.input.value); }
+            }
+        });
+        dom.btnSend.addEventListener('click', function () {
+            sendPrompt(dom.input.value);
+        });
+        dom.btnStop.addEventListener('click', stopActive);
+
+        dom.messages.addEventListener('scroll', function () {
+            var box = dom.messages;
+            var distance = box.scrollHeight - box.scrollTop - box.clientHeight;
+            stickToBottom = distance < 90;
+        });
+
+        dom.messagesInner.addEventListener('click', function (ev) {
+            var target = ev.target;
+            var anchor = closestTag(target, 'A');
+            if (anchor && anchor.getAttribute('data-href')) {
+                ev.preventDefault();
+                var href = anchor.getAttribute('data-href');
+                if (isSafeHttpUrl(href)) {
+                    saveNow();
+                    if (!post({ type: 'openURL', url: href })) {
+                        showToast('No se pudo abrir el enlace.');
+                    }
+                } else {
+                    showToast('Enlace no permitido.');
+                }
+                return;
+            }
+            var actionEl = closestWithAttr(target, 'data-action');
+            if (!actionEl) { return; }
+            var action = actionEl.getAttribute('data-action');
+
+            if (action === 'suggestion') {
+                var suggestion = actionEl.getAttribute('data-text') || '';
+                if (suggestion) {
+                    if (active) { showToast('Espera a que termine la respuesta.'); }
+                    else { sendPrompt(suggestion); }
+                }
+                return;
+            }
+            if (action === 'toggle-reason') {
+                var reason = actionEl.parentNode;
+                while (reason && reason !== dom.messagesInner && !hasClass(reason, 'reason')) {
+                    reason = reason.parentNode;
+                }
+                if (reason && hasClass(reason, 'reason')) {
+                    reason.setAttribute('data-touched', '1');
+                    if (hasClass(reason, 'open')) { removeClass(reason, 'open'); }
+                    else { addClass(reason, 'open'); }
+                }
+                return;
+            }
+            if (action === 'copy-code') {
+                var block = actionEl.parentNode;
+                while (block && block !== dom.messagesInner && !hasClass(block, 'codeblock')) {
+                    block = block.parentNode;
+                }
+                var codeEl = block ? block.querySelector('code') : null;
+                var codeText = codeEl ? codeEl.textContent : '';
+                if (codeText) {
+                    if (post({ type: 'copy', text: codeText })) { showToast('Código copiado'); }
+                    else { showToast('No se pudo copiar.'); }
+                }
+                return;
+            }
+            if (action === 'copy-msg') {
+                var index = messageIndexFromEvent(actionEl);
+                var conv = currentConversation();
+                var msg = conv && index >= 0 ? conv.messages[index] : null;
+                if (msg && msg.content) {
+                    if (post({ type: 'copy', text: msg.content })) { showToast('Respuesta copiada'); }
+                    else { showToast('No se pudo copiar.'); }
+                }
+                return;
+            }
+            if (action === 'retry-msg') {
+                var retryIndex = messageIndexFromEvent(actionEl);
+                if (retryIndex >= 0) { retryMessage(retryIndex); }
+                return;
+            }
+        });
+
+        dom.keyOverlay.addEventListener('click', function (ev) {
+            var target = ev.target;
+            if (target === dom.keyOverlay) { closeOverlay(false); return; }
+            if (closestWithAttr(target, 'data-close')) { closeOverlay(false); return; }
+            var link = closestWithAttr(target, 'data-link-url');
+            if (link) {
+                var url = link.getAttribute('data-link-url');
+                if (isSafeHttpUrl(url)) {
+                    saveNow();
+                    if (!post({ type: 'openURL', url: url })) { showToast('No se pudo abrir el enlace.'); }
+                }
+                return;
+            }
+            var tab = closestWithAttr(target, 'data-key-provider');
+            if (tab) {
+                if (keySaving) { return; }
+                var provider = tab.getAttribute('data-key-provider');
+                if (isValidProvider(provider) && provider !== keyProvider) {
+                    keyProvider = provider;
+                    keyDeleteArmed = false;
+                    dom.keyInput.value = '';
+                    hideKeyError();
+                    updateKeyOverlay();
+                }
+            }
+        });
+        dom.keySave.addEventListener('click', saveKeyClick);
+        dom.keyDelete.addEventListener('click', deleteKeyClick);
+        dom.keyInput.addEventListener('keydown', function (ev) {
+            var code = ev.keyCode || ev.which;
+            if (code === 13) {
+                ev.preventDefault();
+                saveKeyClick();
+            }
+        });
+
+        dom.historyOverlay.addEventListener('click', function (ev) {
+            var target = ev.target;
+            if (target === dom.historyOverlay) { closeOverlay(false); return; }
+            if (closestWithAttr(target, 'data-close')) { closeOverlay(false); return; }
+            var openEl = closestWithAttr(target, 'data-hist-open');
+            if (openEl) {
+                if (!openEl.disabled) { openConversation(openEl.getAttribute('data-hist-open')); }
+                return;
+            }
+            var delEl = closestWithAttr(target, 'data-hist-delete');
+            if (delEl) { historyDeleteClick(delEl.getAttribute('data-hist-delete')); }
+        });
+    }
+
+    /* ---------- Inicialización ---------- */
+
+    function sanitizeMessages(rawMessages, convProvider) {
+        var out = [];
+        if (!isArray(rawMessages)) { return out; }
+        for (var i = 0; i < rawMessages.length; i++) {
+            var raw = rawMessages[i];
+            if (!raw || typeof raw !== 'object') { continue; }
+            var role = raw.role === 'user' ? 'user' : (raw.role === 'assistant' ? 'assistant' : null);
+            if (!role) { continue; }
+            var content = typeof raw.content === 'string' ? raw.content : '';
+            var ts = typeof raw.ts === 'number' ? raw.ts : Date.now();
+            if (role === 'user') {
+                if (!trimStr(content)) { continue; }
+                out.push({ role: 'user', content: content, ts: ts });
+            } else {
+                var reasoning = typeof raw.reasoning === 'string' ? raw.reasoning : '';
+                var error = typeof raw.error === 'string' ? raw.error : '';
+                if (!content && !reasoning && !error) { continue; }
+                var msg = {
+                    role: 'assistant', content: content, reasoning: reasoning, ts: ts,
+                    provider: isValidProvider(raw.provider) ? raw.provider : convProvider
+                };
+                if (typeof raw.model === 'string' && raw.model) { msg.model = raw.model; }
+                if (error) { msg.error = error; }
+                if (typeof raw.note === 'string' && raw.note) { msg.note = raw.note; }
+                if (raw.stopped) { msg.stopped = true; }
+                if (typeof raw.finishReason === 'string') { msg.finishReason = raw.finishReason; }
+                if (typeof raw.status === 'number') { msg.status = raw.status; }
+                out.push(msg);
+            }
+        }
+        return out;
+    }
+
+    function sanitizeConversation(raw, seenIds) {
+        if (!raw || typeof raw !== 'object') { return null; }
+        var id = (typeof raw.id === 'string' && raw.id) ? raw.id : newConversationId();
+        if (seenIds[id]) { return null; }
+        var provider = isValidProvider(raw.provider) ? raw.provider : 'deepseek';
+        var messages = sanitizeMessages(raw.messages, provider);
+        if (!messages.length) { return null; }
+        seenIds[id] = true;
+        var title = (typeof raw.title === 'string' && trimStr(raw.title)) ? raw.title : 'Conversación';
+        var createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : Date.now();
+        var updatedAt = typeof raw.updatedAt === 'number' ? raw.updatedAt : createdAt;
+        var model = typeof raw.model === 'string' ? raw.model : '';
+        return {
+            id: id, title: title, provider: provider, model: model,
+            createdAt: createdAt, updatedAt: updatedAt, messages: messages
+        };
+    }
+
+    function initState(init) {
+        init = init && typeof init === 'object' ? init : {};
+
+        var deployedDefaults = {
+            deepseek: fallbackModels('deepseek'),
+            gemini: fallbackModels('gemini')
+        };
+        if (init.defaultModels && typeof init.defaultModels === 'object') {
+            var providers = ['deepseek', 'gemini'];
+            for (var p = 0; p < providers.length; p++) {
+                var defs = normalizeModels(init.defaultModels[providers[p]]);
+                if (defs.length) { deployedDefaults[providers[p]] = defs; }
+            }
+        }
+        if (init.hasKey && typeof init.hasKey === 'object') {
+            hasKey.deepseek = !!init.hasKey.deepseek;
+            hasKey.gemini = !!init.hasKey.gemini;
+        }
+
+        state.models = {
+            deepseek: deployedDefaults.deepseek.slice(),
+            gemini: deployedDefaults.gemini.slice()
+        };
+        state.conversations = [];
+        state.currentId = null;
+
+        var hist = init.history && typeof init.history === 'object' ? init.history : null;
+        if (hist) {
+            if (isValidProvider(hist.activeProvider)) { state.activeProvider = hist.activeProvider; }
+            if (hist.lastModel && typeof hist.lastModel === 'object') {
+                var providers2 = ['deepseek', 'gemini'];
+                for (var j = 0; j < providers2.length; j++) {
+                    var saved = hist.lastModel[providers2[j]];
+                    if (typeof saved === 'string') { state.lastModel[providers2[j]] = trimStr(saved); }
+                }
+            }
+            if (hist.models && typeof hist.models === 'object') {
+                var providers3 = ['deepseek', 'gemini'];
+                for (var k = 0; k < providers3.length; k++) {
+                    var cached = normalizeModels(hist.models[providers3[k]]);
+                    if (cached.length) { state.models[providers3[k]] = cached; }
+                }
+            }
+            if (isArray(hist.conversations)) {
+                var seen = {};
+                for (var c = 0; c < hist.conversations.length; c++) {
+                    var conv = sanitizeConversation(hist.conversations[c], seen);
+                    if (conv) { state.conversations.push(conv); }
+                }
+            }
+            if (typeof hist.currentId === 'string' && getConversation(hist.currentId)) {
+                state.currentId = hist.currentId;
+            }
+        }
+
+        ensureModelSelection('deepseek');
+        ensureModelSelection('gemini');
+        setStreamingUI(false);
+        updateProviderUI();
+        populateModelSelect();
+        updateKeyUI();
+        updateSendEnabled();
+        closeOverlay(false);
+        renderConversation(true);
+        initialized = true;
+        safeLog('init ok (' + state.conversations.length + ' conversaciones, ' +
+            (hasKey.deepseek ? 'DeepSeek' : 'sin DeepSeek') + ', ' +
+            (hasKey.gemini ? 'Gemini' : 'sin Gemini') + ')');
+        if (hasKey[state.activeProvider]) { requestModels(state.activeProvider); }
+    }
+
+    function cacheDom() {
+        dom.providerSeg = document.getElementById('provider-seg');
+        dom.modelSelect = document.getElementById('model-select');
+        dom.btnNew = document.getElementById('btn-new');
+        dom.btnHistory = document.getElementById('btn-history');
+        dom.btnKey = document.getElementById('btn-key');
+        dom.keyDot = document.getElementById('key-dot');
+        dom.keyBanner = document.getElementById('key-banner');
+        dom.keyBannerText = document.getElementById('key-banner-text');
+        dom.keyBannerBtn = document.getElementById('key-banner-btn');
+        dom.messages = document.getElementById('messages');
+        dom.messagesInner = document.getElementById('messages-inner');
+        dom.input = document.getElementById('input');
+        dom.btnSend = document.getElementById('btn-send');
+        dom.btnStop = document.getElementById('btn-stop');
+        dom.toast = document.getElementById('toast');
+        dom.keyOverlay = document.getElementById('key-overlay');
+        dom.keyProviderSeg = document.getElementById('key-provider-seg');
+        dom.keyStatus = document.getElementById('key-status');
+        dom.keyInput = document.getElementById('key-input');
+        dom.keyError = document.getElementById('key-error');
+        dom.keySave = document.getElementById('key-save');
+        dom.keyDelete = document.getElementById('key-delete');
+        dom.keyHelp = document.getElementById('key-help');
+        dom.historyOverlay = document.getElementById('history-overlay');
+        dom.historyList = document.getElementById('history-list');
+    }
+
+    cacheDom();
+    bindEvents();
+    autoGrowInput();
+
+    window.__ibAIInit = function (init) {
+        try {
+            initState(init || {});
+        } catch (err) {
+            safeLog('init error: ' + (err && err.message ? err.message : err));
+            showToast('No se pudo cargar el asistente. Cierra y vuelve a abrirlo.');
+        }
+    };
+    window.__ibAIEvent = function (ev) {
+        try {
+            handleEvent(ev);
+        } catch (err) {
+            safeLog('event error: ' + (err && err.message ? err.message : err));
+        }
+    };
+    window.__ibAIFlush = function () {
+        if (initialized) { saveNow(); }
+    };
+
+    post({ type: 'ready' });
+    setTimeout(function () {
+        if (!initialized) {
+            showToast('No se pudo conectar con IBrowse. Abre el asistente desde el menú.');
+        }
+    }, 4500);
+})();
+</script>
+</body>
+</html>

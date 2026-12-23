@@ -1236,6 +1236,8 @@ static NSInteger IBRemoteRequestSeq = 0;
         }
     } else if ([type isEqualToString:@"focusAddress"]) {
         [self.delegate webTabDidRequestFocusAddress:self];
+    } else if ([type isEqualToString:@"ai"]) {
+        [self.delegate webTabDidRequestAIAssistant:self];
     } else if ([type isEqualToString:@"jserror"]) {
         NSLog(@"[IBrowse] JS %@ (%@:%@) en %@",
               body[@"message"], body[@"source"], body[@"line"], body[@"page"]);

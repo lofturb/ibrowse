@@ -17,6 +17,7 @@
 - (void)webTab:(IBWebTab *)tab requestDownloadURL:(NSURL *)url suggestedName:(NSString *)name;
 - (void)webTab:(IBWebTab *)tab requestSearch:(NSString *)query;
 - (void)webTabDidRequestFocusAddress:(IBWebTab *)tab;
+- (void)webTabDidRequestAIAssistant:(IBWebTab *)tab;
 @end
 
 @interface IBWebTab : NSObject

@@ -71,7 +71,7 @@
                color:[IBTheme text]
              spacing:2.0
                   to:text];
-    [self appendText:[NSString stringWithFormat:@"Versión %@ · WebKit iOS 9 + Modo Remoto · armv7\n\n",
+    [self appendText:[NSString stringWithFormat:@"Versión %@ · WebKit iOS 9 + Asistente IA + Modo Remoto · armv7\n\n",
                       [IBTheme appVersion]]
                 font:[IBTheme fontOfSize:12.5]
                color:[IBTheme tertiaryText]
@@ -103,6 +103,9 @@
                      "· Polyfills ES5 para APIs modernas (Promise, fetch parcial, "
                      "IntersectionObserver, matchMedia…).\n"
                      "· Modo lector que extrae el texto del artículo.\n"
+                     "· Asistente IA con DeepSeek y Gemini: chat local que llama directamente "
+                     "a las APIs oficiales desde el iPad (sin servidor propio). La clave se "
+                     "guarda en el Llavero y el historial en el dispositivo.\n"
                      "· Modo Relay opcional: un servidor Node en tu red local transpila "
                      "JavaScript moderno y reescribe HTML/CSS antes de enviarlo al iPad.\n"
                      "· Modo Remoto opcional: un Chrome moderno en tu PC renderiza las webs "
@@ -125,6 +128,10 @@
                      "o con el Modo Remoto. El Modo Remoto depende de que el PC esté encendido "
                      "y en la misma red WiFi; el vídeo con DRM o protegido puede no reproducirse "
                      "y el desplazamiento es menos fluido que en un navegador nativo.\n\n"
+                     "El Asistente IA necesita Internet y una clave API propia de DeepSeek "
+                     "(pago por uso) o Gemini (nivel gratuito con límites). Las conversaciones "
+                     "se envían al proveedor que elijas; no hay ningún servidor intermedio de "
+                     "IBrowse.\n\n"
                      "El Modo Relay y el Modo Remoto ven el tráfico que pasa por ellos. Úsalos "
                      "solo en una red de confianza y nunca con banca o contraseñas si no "
                      "controlas el servidor.\n\n"
@@ -139,8 +146,10 @@
              spacing:5.0
                   to:text];
     [self appendText:@"IBrowse no incluye telemetría ni cuentas. El historial, los "
-                     "marcadores y las descargas se quedan en el iPad. El relay es tu propio "
-                     "servidor y solo se usa si lo activas expresamente.\n\n"
+                     "marcadores, las descargas y las conversaciones del Asistente IA se quedan "
+                     "en el iPad. Las claves API se guardan en el Llavero y nunca se muestran de "
+                     "nuevo. El relay es tu propio servidor y solo se usa si lo activas "
+                     "expresamente.\n\n"
                 font:[IBTheme fontOfSize:14.0]
                color:[IBTheme secondaryText]
              spacing:14.0

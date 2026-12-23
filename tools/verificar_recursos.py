@@ -155,6 +155,25 @@ def main():
             problemas += error("start.html no usa el puente de IBrowse")
         print("  start.html: %d bytes" % len(html))
 
+    ia = os.path.join(RECURSOS, "ai.html")
+    if not os.path.isfile(ia):
+        problemas += error("falta ai.html")
+    else:
+        with open(ia, encoding="utf-8") as f:
+            html = f.read()
+        if len(html) < 4096:
+            problemas += error("ai.html esta vacio o incompleto")
+        if "</html>" not in html:
+            problemas += error("ai.html no termina con </html>")
+        if "{{" in html:
+            problemas += error("ai.html contiene marcadores sin sustituir")
+        if "messageHandlers.ai" not in html:
+            problemas += error("ai.html no usa el puente ai de IBrowse")
+        for simbolo in ("__ibAIInit", "__ibAIEvent", "__ibAIFlush"):
+            if simbolo not in html:
+                problemas += error("ai.html no define %s" % simbolo)
+        print("  ai.html: %d bytes" % len(html))
+
     print("")
     if problemas:
         print("=== Resultado: %d problema(s) ===" % problemas)

@@ -1,8 +1,8 @@
 Package: com.lofturb.ibrowse
 Name: IBrowse
-Version: 2.0.0
+Version: 2.1.0
 Architecture: iphoneos-arm
-Description: Navegador para iPad mini 1 / iOS 9 (armv7): WebKit con polyfills, relay y Modo Remoto (Chrome en el PC) para ver webs actuales.
+Description: Navegador para iPad mini 1 / iOS 9 (armv7): WebKit con polyfills, relay, Modo Remoto (Chrome en un PC) y Asistente IA (DeepSeek y Gemini) integrado.
 Homepage: https://github.com/lofturb/ibrowse
 Maintainer: lofturb
 Author: lofturb

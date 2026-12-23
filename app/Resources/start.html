@@ -193,6 +193,7 @@
     .b-orange { background: #d97706; }
     .b-slate { background: #334155; }
     .b-rose { background: #be3a6b; }
+    .b-ai { background: #1b6ef3; background: -webkit-linear-gradient(135deg, #1b6ef3, #6d46e8); background: linear-gradient(135deg, #1b6ef3, #6d46e8); }
     .foot {
         margin: 40px auto 0;
         font-size: 11px;
@@ -256,6 +257,11 @@
 
     <div class="section-title">Accesos rápidos</div>
     <div class="links">
+        <a class="link" href="#" id="open-ai" data-ai="1">
+            <div class="badge b-ai">IA</div>
+            <div class="name">Asistente IA</div>
+            <div class="host">DeepSeek y Gemini</div>
+        </a>
         <a class="link" href="#" data-url="https://es.wikipedia.org/">
             <div class="badge b-slate">W</div>
             <div class="name">Wikipedia</div>
@@ -289,7 +295,7 @@
     </div>
 
     <div class="foot">
-        <span class="dot"></span>IBrowse 1.0.0 &middot; WebKit iOS 9 &middot; armv7<br>
+        <span class="dot"></span>IBrowse 2.1.0 &middot; WebKit iOS 9 &middot; armv7<br>
         Sin telemetría. Tus datos se quedan en el iPad.
     </div>
 </div>
@@ -311,6 +317,13 @@
         var q = input.value.replace(/^\s+|\s+$/g, '');
         if (q) { post({ type: 'search', q: q }); }
     });
+    var aiLink = document.getElementById('open-ai');
+    if (aiLink) {
+        aiLink.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            post({ type: 'ai' });
+        });
+    }
     var links = document.querySelectorAll('[data-url]');
     for (var i = 0; i < links.length; i++) {
         links[i].addEventListener('click', function (ev) {

@@ -4,8 +4,9 @@ Navegador para **iPad mini 1 (armv7) con iOS 9.3.6**, pensado para seguir usando
 un iPad de 2012 con webs actuales. Está construido sobre **WKWebView** (el motor
 que trae iOS 9) y añade lo que se puede añadir desde la app: polyfills, bloqueo
 de anuncios, modo lector, descargas, un **Modo Relay** opcional que adapta el
-JavaScript moderno desde un PC de la red local y un **Modo Remoto** opcional
-que renderiza las webs en un Chrome del PC y envía la imagen al iPad.
+JavaScript moderno desde un PC de la red local, un **Modo Remoto** opcional
+que renderiza las webs en un Chrome del PC y envía la imagen al iPad, y un
+**Asistente IA** integrado (DeepSeek y Gemini) que funciona sin servidor propio.
 
 > **Honestidad primero:** iOS 9 no permite sustituir WebKit. Ningún navegador
 > de la App Store puede hacerlo y compilar un motor nuevo para armv7 no es
@@ -38,6 +39,12 @@ que renderiza las webs en un Chrome del PC y envía la imagen al iPad.
   fotogramas JPEG por TCP; el iPad los muestra y devuelve toques, scroll,
   texto y teclas. Permite ver webs con módulos ES, WebAssembly, CSS nuevo o
   TLS actual aunque iOS 9 no pueda ejecutarlas.
+- **Asistente IA (nuevo en 2.1)**: chat a pantalla completa dentro de IBrowse
+  con DeepSeek y Gemini. La interfaz es local (HTML/JS compatible con iOS 9) y
+  la red se hace con `NSURLSession` directamente contra las APIs oficiales,
+  con streaming SSE. No necesita PC ni servidor propio: solo Internet y una
+  clave API del proveedor. La clave se guarda en el Llavero del iPad y el
+  historial de conversaciones en `Documents/ai-chats.json`.
 - **Sin telemetría, sin cuentas, sin publicidad**.
 
 ## Requisitos
@@ -50,6 +57,7 @@ que renderiza las webs en un Chrome del PC y envía la imagen al iPad.
 | Compilación | Theos + toolchain LLVM de L1ghtmann + SDK `iPhoneOS9.3` + `ldid` |
 | Relay (opcional) | Node.js 18+ en el PC |
 | Remoto (opcional) | Node.js 18+ y Chrome o Edge en el PC |
+| Asistente IA (opcional) | Internet y una clave API de DeepSeek (pago por uso) o Gemini (Google AI Studio) |
 
 El proyecto está preparado para compilarse **sin Mac** mediante GitHub Actions,
 igual que la guía `Guia-IPA-iOS9`.
@@ -90,8 +98,8 @@ Descarga el IPA ya compilado desde
 https://github.com/lofturb/ibrowse/releases/latest
 ```
 
-El nombre exacto del archivo depende de la versión (`com.lofturb.ibrowse_2.0.0.ipa`
-en la 2.0.0).
+El nombre exacto del archivo depende de la versión (`com.lofturb.ibrowse_2.1.0.ipa`
+en la 2.1.0).
 
 Con el iPad conectado por USB y `ideviceinstaller` en el PC:
 
@@ -107,6 +115,39 @@ Alternativas:
 
 El IPA va firmado con `ldid`, **no** con un certificado de Apple: no se instala
 en un dispositivo sin jailbreak.
+
+## Asistente IA (DeepSeek y Gemini)
+
+Disponible en **menú ☰ → Asistente IA** y en el acceso rápido **Asistente IA**
+de la página de inicio. No depende del PC ni de ningún servidor propio: el
+iPad llama directamente a `api.deepseek.com` o
+`generativelanguage.googleapis.com` con `NSURLSession`.
+
+1. Toca **Clave** (o el aviso amarillo), elige **DeepSeek** o **Gemini** y pega
+   una clave API:
+   - DeepSeek: se crea en `https://platform.deepseek.com/api_keys` (pago por uso,
+     requiere saldo).
+   - Gemini: se crea en `https://aistudio.google.com/apikey` (nivel gratuito con
+     límites; en ese nivel Google puede usar los datos para mejorar sus productos).
+2. La clave se guarda en el **Llavero** del iPad (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`),
+   no vuelve a JavaScript y nunca se muestra de nuevo en pantalla.
+3. Elige modelo (por ejemplo `deepseek-chat`, `deepseek-reasoner`,
+   `gemini-2.5-flash` o `gemini-2.5-pro`). Al guardar la clave, IBrowse consulta
+   la lista real de modelos disponibles del proveedor. El botón **Detener**
+   corta la respuesta en curso; el razonamiento de los modelos que lo exponen se
+   muestra plegable; las respuestas admiten Markdown básico saneado, código con
+   botón de copiar y enlaces que se abren en una pestaña nueva de IBrowse.
+4. **Historial** guarda las conversaciones en el propio iPad y permite abrirlas o
+   borrarlas.
+
+Límites y avisos:
+
+- Necesita conexión a Internet y el iPad debe confiar en la cadena TLS del
+  proveedor. iOS 9 trae raíces de 2016; si aparece un error TLS, instala el
+  perfil de certificados modernos en el iPad.
+- Las conversaciones viajan al proveedor que elijas (`deepseek.com` o
+  `googleapis.com`). No hay ningún servidor intermedio de IBrowse.
+- Los modelos y precios/límites dependen del proveedor y pueden cambiar.
 
 ## Modo Relay
 
@@ -197,12 +238,16 @@ app/
   IBListViewController     marcadores e historial
   IBDownloadsViewController
   IBReaderViewController   modo lector
+  IBAIKeyStore             claves API en el Llavero (Keychain)
+  IBAIClient               cliente SSE directo a DeepSeek y Gemini (NSURLSession)
+  IBAIChatViewController   modal del asistente, puente JS y historial de chats
   IBSettingsViewController
   IBAboutViewController
   IBTheme / IBStore / IBURLNormalizer / IBTabChipView / IBErrorView
   Resources/
     Info.plist
     start.html
+    ai.html                interfaz del Asistente IA (HTML/CSS/JS ES5)
     ibrowse-polyfills.js
     ibrowse-blocker.js
     ibrowse-bridge.js
@@ -250,6 +295,10 @@ entrega-web/
   existen, el vídeo con DRM puede no reproducirse y las descargas/lector
   funcionan de forma distinta (el lector extrae el texto en el PC). No uses
   banca ni contraseñas importantes: el tráfico va sin cifrar por la red local.
+- **Asistente IA**: requiere Internet y una clave API propia; sin clave no
+  responde. En iOS 9 la validación TLS puede fallar si el proveedor cambia de
+  raíz y el iPad no la tiene instalada. El nivel gratuito de Gemini puede usar
+  los datos para mejorar productos; revisa las condiciones de cada proveedor.
 - **Rendimiento**: 512 MB de RAM y un A5. Muchas pestañas abiertas se notan.
   IBrowse descarga las pestañas no visibles cuando hay poca memoria.
 - **App Store**: no es instalable desde la App Store; requiere jailbreak.
@@ -262,6 +311,9 @@ El Modo Relay es un servidor tuyo y solo se usa si lo activas; aun así, ve las
 páginas y las cookies que pasan por él. El Modo Remoto también es tu propio
 servidor, desactivado por defecto: cuando lo activas, el Chrome del PC ve las
 páginas y el texto que escribes y la imagen viaja sin cifrar por la red local.
+Las conversaciones del Asistente IA se guardan en `Documents/ai-chats.json` en
+el iPad y se envían directamente al proveedor elegido (DeepSeek o Google);
+las claves API quedan en el Llavero del dispositivo.
 
 ## Créditos
 
